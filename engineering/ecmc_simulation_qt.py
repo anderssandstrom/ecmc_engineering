@@ -285,9 +285,7 @@ class SimulationConsole(QtWidgets.QWidget):
         self.enable_simulation_ca_environment()
         try:
             from ecmc_ioc_navigator import IocNavigator
-            self.online_navigator = IocNavigator(self.ioc_name)
-            self.online_navigator.setParent(self.online_page, QtCore.Qt.Widget)
-            self.online_navigator.health_check.setChecked(False)
+            self.online_navigator = IocNavigator(self.ioc_name, parent=self.online_page, live_health=False)
             layout = self.online_page.layout()
             layout.removeWidget(self.online_placeholder)
             self.online_placeholder.deleteLater()
