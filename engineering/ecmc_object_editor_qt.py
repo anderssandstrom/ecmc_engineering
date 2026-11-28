@@ -61,6 +61,10 @@ class ObjectDialog(QtWidgets.QDialog):
         row.addWidget(add)
         row.addWidget(remove)
         row.addWidget(browse)
+        if kind == "ecmc_command":
+            builder = QtWidgets.QPushButton("Choose command…")
+            builder.clicked.connect(self.choose_ecmc_command)
+            row.addWidget(builder)
         row.addStretch()
         layout.addLayout(row)
         self.support_label = QtWidgets.QLabel()
@@ -140,6 +144,59 @@ class ObjectDialog(QtWidgets.QDialog):
                 values[key] = value
         return values
 
+    def choose_ecmc_command(self):
+        inventory = self.window.inventory.ecmc_command_definitions
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("ECMC configuration commands")
+        dialog.resize(680, 480)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        search = QtWidgets.QLineEdit()
+        search.setPlaceholderText("Search command name, signature or description…")
+        layout.addWidget(search)
+        entries = QtWidgets.QListWidget()
+        layout.addWidget(entries, 1)
+        help_text = QtWidgets.QPlainTextEdit()
+        help_text.setReadOnly(True)
+        help_text.setMaximumHeight(100)
+        layout.addWidget(help_text)
+        command = QtWidgets.QLineEdit()
+        command.setPlaceholderText("Edit command arguments before using")
+        layout.addWidget(command)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
+        use = buttons.addButton("Use command", QtWidgets.QDialogButtonBox.AcceptRole)
+        layout.addWidget(buttons)
+        definitions = [definition for name in sorted(inventory)
+                       for definition in inventory[name]]
+        def refresh(*_):
+            entries.clear()
+            query = search.text().casefold()
+            for index, definition in enumerate(definitions):
+                if query in (definition.command_name + " " + definition.syntax + " " + definition.brief).casefold():
+                    item = QtWidgets.QListWidgetItem(definition.syntax)
+                    item.setData(QtCore.Qt.UserRole, index)
+                    entries.addItem(item)
+        def select(item, *_):
+            if item is None:
+                help_text.clear()
+                return
+            definition = definitions[item.data(QtCore.Qt.UserRole)]
+            help_text.setPlainText(definition.brief + ("\n" + definition.function_name if definition.function_name else ""))
+            command.setText(definition.syntax)
+        entries.currentItemChanged.connect(select)
+        search.textChanged.connect(refresh)
+        command.textChanged.connect(lambda value: use.setEnabled(bool(value.strip())))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        use.setEnabled(False)
+        refresh()
+        try:
+            if dialog.exec() == QtWidgets.QDialog.Accepted:
+                widget = self.findChild(QtWidgets.QLineEdit, "field_COMMAND")
+                if widget is not None:
+                    widget.setText(command.text().strip())
+        finally:
+            dialog.deleteLater()
+
     def choose_file(self):
         row = self.table.currentRow()
         if row < 0:
@@ -165,6 +222,9 @@ class ObjectDialog(QtWidgets.QDialog):
             values = self.values()
             self.preview.setPlainText(render_command(self.kind, values))
             self.feedback.setText("")
+            if self.kind == "ecmc_command":
+                definitions = core._lookup_ecmc_command_definitions(values.get("COMMAND", ""), self.window.inventory)
+                self.support_label.setText("\n".join(d.syntax + (" — " + d.brief if d.brief else "") for d in definitions[:3]))
             if self.kind in {"axis", "encoder"}:
                 drive_stems = ("velocitySetpoint", "positionSetpoint")
                 encoder_stems = ("positionActual",)
