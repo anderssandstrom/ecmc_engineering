@@ -4,6 +4,12 @@
 
 It is intended to make large startup configurations easier to understand and safer to edit.
 
+## ECMC engineering ecosystem
+
+Engineering Studio connects IOC configuration, virtual commissioning and online diagnostics through the common ECMC, ECMCCFG and ECMCCOMP framework. The existing startup scripts and YAML files remain the configuration source for real and simulated systems.
+
+![ECMC engineering ecosystem architecture](docs/images/ecmc-engineering-architecture.svg)
+
 ## Clone
 
 Recommended:
