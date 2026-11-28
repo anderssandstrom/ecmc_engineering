@@ -4,7 +4,7 @@ import re
 from functools import wraps
 
 from qt_compat import QtCore, QtGui, QtWidgets
-from . import ecmc_engineering_studio as core
+from . import ecmc_project_backend as core
 from .ecmc_project_commands import OBJECT_TYPES, CHILD_TYPES, read_values, render_command, replace_line
 
 OBJECT_ROLE = int(QtCore.Qt.UserRole) + 1
@@ -475,7 +475,7 @@ class ObjectEditingMixin:
             else:
                 inserted = self.insert_command(command, before)
             if inserted is not None and target and not target.exists() and target not in self.buffers:
-                self.buffers[target] = core.ValidatorApp._starter_file_content(None, kind)
+                self.buffers[target] = core.starter_file_content(kind)
                 self.saved[target] = None
                 self.rebuild()
                 self.statusBar().showMessage("Added {} and prepared {}. Use Save All to write both files.".format(kind, target.name))

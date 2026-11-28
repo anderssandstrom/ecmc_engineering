@@ -7,7 +7,7 @@ import sys
 TOOLS = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool"
 sys.path.insert(0, str(TOOLS))
 from qt_compat import QtCore, QtGui, QtWidgets
-from . import ecmc_engineering_studio as core
+from . import ecmc_project_backend as core
 from .ecmc_object_editor_qt import ObjectEditingMixin, OBJECT_ROLE, ROW_ROLE
 from .ecmc_ioc_project import create_ioc_project, parameters_path
 from .ecmc_simulation_qt import (SimulationConsole, SimulationOptionsDialog,
