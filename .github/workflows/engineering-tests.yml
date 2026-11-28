@@ -1,0 +1,32 @@
+name: Engineering regression tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize pinned submodules
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git submodule update --init --recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Qt and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Compile Python sources
+        run: python -m compileall -q engineering tests
+      - name: Run offline regression tests
+        run: python -m unittest discover -s tests -v
