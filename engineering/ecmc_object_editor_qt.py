@@ -22,6 +22,14 @@ def project_action(method):
     return run
 
 
+def entry_channels(entries, stems):
+    """Only suggest explicit numeric suffixes matching the starter macros."""
+    pattern = r"(?:" + "|".join(re.escape(stem) for stem in stems) + r")([0-9]+)"
+    return sorted({m.group(1) for entry in entries
+                   for m in [re.fullmatch(pattern, entry)] if m},
+                  key=lambda ch: (int(ch), ch))
+
+
 class ObjectDialog(QtWidgets.QDialog):
     def __init__(self, window, kind, initial, editing=False):
         super().__init__(window)
@@ -78,7 +86,8 @@ class ObjectDialog(QtWidgets.QDialog):
         self.table.insertRow(row)
         self.table.setItem(row, 0, QtWidgets.QTableWidgetItem(key))
         choices = self.window.field_choices(key)
-        if choices or (self.kind == 'ecdataitem' and key == 'STRT_ENTRY_NAME') or (self.kind == 'component' and key in {'COMP','CH_ID'}):
+        axis_picker = self.kind in {'axis', 'encoder'} and key in {'DRV_SID','ENC_SID','DRV_CH','ENC_CH','LIMIT_FWD','LIMIT_BWD'}
+        if choices or axis_picker or (self.kind == 'ecdataitem' and key == 'STRT_ENTRY_NAME') or (self.kind == 'component' and key in {'COMP','CH_ID'}):
             widget = QtWidgets.QComboBox()
             widget.setEditable(True)
             widget.addItems([""] + choices)
@@ -156,6 +165,20 @@ class ObjectDialog(QtWidgets.QDialog):
             values = self.values()
             self.preview.setPlainText(render_command(self.kind, values))
             self.feedback.setText("")
+            if self.kind in {"axis", "encoder"}:
+                drive_stems = ("velocitySetpoint", "positionSetpoint")
+                encoder_stems = ("positionActual",)
+                self.update_choices("DRV_SID", self.window.motion_slave_choices(drive_stems))
+                self.update_choices("ENC_SID", self.window.motion_slave_choices(encoder_stems))
+                drive = self.window.slave_entry_choices(values.get("DRV_SID", ""))
+                encoder = self.window.slave_entry_choices(values.get("ENC_SID", ""))
+                self.update_choices("DRV_CH", entry_channels(drive, drive_stems))
+                self.update_choices("ENC_CH", entry_channels(encoder, encoder_stems))
+                if self.kind == "axis":
+                    inputs = self.window.digital_input_choices()
+                    self.update_choices("LIMIT_FWD", inputs)
+                    self.update_choices("LIMIT_BWD", inputs)
+                self.support_label.setText("Suggestions use literal ECMCCFG entries. Verify the YAML link pattern, mode and scaling; custom values and macros remain editable.")
             if self.kind == "ecdataitem":
                 entries = self.window.slave_entry_choices(values.get("STRT_ENTRY_S_ID", ""))
                 self.update_choices("STRT_ENTRY_NAME", entries)
@@ -325,6 +348,23 @@ class ObjectEditingMixin:
             return []
         hw_desc = dict(matches[0].details).get("HW_DESC", "")
         return sorted(self.inventory.hardware_entries.get(hw_desc, set()))
+
+    def motion_slave_choices(self, stems):
+        ids = {obj.slave_id for obj in self.all_objects()
+               if obj.kind == "slave" and obj.slave_id is not None}
+        return [str(sid) for sid in sorted(ids)
+                if any(entry.startswith(stems) and "$" not in entry
+                       for entry in self.slave_entry_choices(str(sid)))]
+
+    def digital_input_choices(self):
+        # The starter uses the active ECMCCFG master macro. Never guess bit
+        # indices or expand unresolved hardware-entry templates.
+        ids = {obj.slave_id for obj in self.all_objects()
+               if obj.kind == "slave" and obj.slave_id is not None}
+        return ["ec${{ECMC_EC_MASTER_ID=0}}.s{}.{}".format(sid, entry)
+                for sid in sorted(ids)
+                for entry in self.slave_entry_choices(str(sid))
+                if re.fullmatch(r"binaryInput[0-9]+", entry)]
 
     def initial_values(self, kind):
         initial = {"require": {"MODULE": "ecmccfg", "MACROS": "MASTER_ID=0"}, "master": {"MASTER_ID": "0"},
