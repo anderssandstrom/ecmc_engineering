@@ -152,22 +152,63 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             action.triggered.connect(lambda checked=False, callback=callback: callback())
             self.tree.addAction(action)
 
-    def complete_entry(self):
+    def editor_macro_scopes(self):
+        """Use each linked-file instance independently; never flatten overrides."""
+        if not self.model:
+            return [{}]
+        global_macros = core._project_macro_map_from_tree(self.model)
+        scopes = []
+        for obj in self.all_objects():
+            if obj.linked_file and obj.linked_file.resolve() == self.current:
+                scope = dict(global_macros)
+                scope.update(dict(obj.command_details))
+                scope.update({k: v for k, v in obj.linked_file_details
+                              if v not in ("<unresolved>", "<file default>")})
+                scopes.append(scope)
+        return scopes or [global_macros]
+
+    def entry_completion_candidates(self, prefix):
         import re
+        token = r"(?:[0-9]+|\$\{[A-Za-z0-9_]+(?:=[^}]*)?\}|\$\([A-Za-z0-9_]+(?:=[^)]*)?\))"
+        match = re.search(r"(?<![\w.])ec(" + token + r")\.s(" + token + r")\.([A-Za-z_][A-Za-z0-9_]*)?$", prefix)
+        if not match:
+            return "", []
+        partial = match.group(3) or ""
+        addresses = set()
+        for scope in self.editor_macro_scopes():
+            master = core._expand_text_macros(match.group(1), scope)
+            slave = core._expand_text_macros(match.group(2), scope)
+            if not master.isdecimal() or not slave.isdecimal():
+                return partial, []
+            addresses.add((int(master), int(slave)))
+        if len(addresses) != 1:
+            return partial, []
+        master, slave = next(iter(addresses))
+        # The existing inventory is indexed by slave, not master. Only offer
+        # entries for the single known active master.
+        masters = set()
+        for scope in self.editor_macro_scopes():
+            active = scope.get("ECMC_EC_MASTER_ID", scope.get("MASTER_ID", "0"))
+            active = core._expand_text_macros(str(active), scope)
+            if not active.isdecimal():
+                return partial, []
+            masters.add(int(active))
+        if masters != {master}:
+            return partial, []
+        entries = [entry for entry in self.slave_entry_choices(str(slave))
+                   if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", entry)
+                   and entry.lower().startswith(partial.lower())]
+        return partial, entries
+
+    def complete_entry(self):
         if not self.current or self.current.suffix.lower() not in {".yaml", ".yml", ".plc"}:
             return
         self.ensure_fresh_objects()
         cursor = self.editor.textCursor()
         prefix = cursor.block().text().encode("utf-16-le")[:cursor.positionInBlock()*2].decode("utf-16-le", errors="ignore")
-        match = re.search(r"(?<![\\w.])ec([0-9]+)\\.s([0-9]+)\\.([A-Za-z_][A-Za-z0-9_]*)?$", prefix)
-        if not match:
-            self.statusBar().showMessage("Type a literal ec<master>.s<slave>. entry prefix, then Ctrl+Space.", 4000)
-            return
-        entries = [entry for entry in self.slave_entry_choices(match.group(2))
-                   if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", entry)]
-        partial = match.group(3) or ""
-        if not any(entry.lower().startswith(partial.lower()) for entry in entries):
-            self.statusBar().showMessage("No matching literal entries in the hardware inventory.", 4000)
+        partial, entries = self.entry_completion_candidates(prefix)
+        if not entries:
+            self.statusBar().showMessage("No unambiguous matching entries. Check the EtherCAT link and macro values.", 4000)
             return
         self._completion_context = (self.current, cursor.position(), partial, self.editor.document().revision())
         self.editor_completion.setModel(QtCore.QStringListModel(entries, self.editor_completion))
