@@ -16,7 +16,7 @@ from engineering.ecmc_engineering_qt import EngineeringWindow, QtCore, QtWidgets
 from engineering.ecmc_object_editor_qt import ObjectDialog, OBJECT_ROLE
 from engineering.ecmc_project_commands import read_values, render_command, replace_line, OBJECT_TYPES
 from engineering.ecmc_ioc_project import create_ioc_project
-from engineering import ecmc_engineering_studio as core
+from engineering import ecmc_project_backend as core
 
 
 class DialogTests(unittest.TestCase):
@@ -295,7 +295,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         w = self.window
         path = Path('examples/startup_local_hw_lookup.cmd').resolve()
         text = path.read_text()
-        model = __import__('ecmc_engineering_studio').build_startup_tree(path, text, w.inventory)
+        model = core.build_startup_tree(path, text, w.inventory)
         for obj in model.files[0].objects:
             if obj.kind not in OBJECT_TYPES:
                 continue
@@ -635,7 +635,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
     def test_motion_starters_satisfy_ecb_schema_and_preserve_hardware_macros(self):
         schema = json.loads(Path('ecmccfg/scripts/jinja2/ecbSchema.json').read_text())
         for kind in ['axis', 'encoder']:
-            text = core.ValidatorApp._starter_file_content(None, kind)
+            text = core.starter_file_content(kind)
             issues = core._validate_ecb_yaml(Path(kind + '.yaml'), text, kind, schema)
             self.assertEqual(issues, [], [issue.message for issue in issues])
             fields = {entry.path: entry.value for entry in core._parse_simple_yaml_paths(text)}
