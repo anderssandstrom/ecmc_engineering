@@ -78,7 +78,7 @@ class ObjectDialog(QtWidgets.QDialog):
         self.table.insertRow(row)
         self.table.setItem(row, 0, QtWidgets.QTableWidgetItem(key))
         choices = self.window.field_choices(key)
-        if choices:
+        if choices or (self.kind == 'ecdataitem' and key == 'STRT_ENTRY_NAME') or (self.kind == 'component' and key in {'COMP','CH_ID'}):
             widget = QtWidgets.QComboBox()
             widget.setEditable(True)
             widget.addItems([""] + choices)
@@ -92,6 +92,22 @@ class ObjectDialog(QtWidgets.QDialog):
         self.table.setCellWidget(row, 1, widget)
         self.table.blockSignals(blocked)
         self.update_preview()
+
+    def update_choices(self, key, choices):
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            widget = self.table.cellWidget(row, 1)
+            if item and item.text() == key and isinstance(widget, QtWidgets.QComboBox):
+                value = widget.currentText()
+                choices = [""] + list(choices)
+                if [widget.itemText(i) for i in range(widget.count())] == choices:
+                    return
+                blocked = widget.blockSignals(True)
+                widget.clear()
+                widget.addItems(choices)
+                widget.setCurrentText(value)
+                widget.blockSignals(blocked)
+                return
 
     def remove_row(self):
         if self.table.currentRow() >= 0:
@@ -140,10 +156,16 @@ class ObjectDialog(QtWidgets.QDialog):
             values = self.values()
             self.preview.setPlainText(render_command(self.kind, values))
             self.feedback.setText("")
+            if self.kind == "ecdataitem":
+                entries = self.window.slave_entry_choices(values.get("STRT_ENTRY_S_ID", ""))
+                self.update_choices("STRT_ENTRY_NAME", entries)
+                self.support_label.setText("{} entry names from ECMCCFG (manual values and macros allowed).".format(len(entries)) if entries else "No unambiguous entry inventory for the selected slave; enter the name manually.")
             if self.kind == "component":
                 definition = self.window.inventory.component_definitions.get(values.get("COMP"))
                 support_map = self.window.inventory.component_support.get(values.get("EC_COMP_TYPE"), {})
                 support = support_map.get(definition.comp_type) if definition else None
+                self.update_choices("COMP", sorted(name for name, candidate in self.window.inventory.component_definitions.items() if not support_map or candidate.comp_type in support_map))
+                self.update_choices("CH_ID", [str(i) for i in range(1, support.channel_count + 1)] if support and support.channel_count is not None else [])
                 text = ""
                 if support:
                     text = "Channels: {}. Supported component macros: {}".format(
@@ -291,6 +313,18 @@ class ObjectEditingMixin:
         if id_key.endswith("_ID"):
             return sorted({dict(obj.details)[id_key] for obj in self.all_objects() if id_key in dict(obj.details)})
         return []
+
+    def slave_entry_choices(self, slave_id):
+        """Only suggest entries for an unambiguous configured slave."""
+        parsed = core._parse_int_value(slave_id)
+        if parsed is None:
+            return []
+        matches = [obj for obj in self.all_objects()
+                   if obj.kind == "slave" and obj.slave_id == parsed]
+        if len(matches) != 1:
+            return []
+        hw_desc = dict(matches[0].details).get("HW_DESC", "")
+        return sorted(self.inventory.hardware_entries.get(hw_desc, set()))
 
     def initial_values(self, kind):
         initial = {"require": {"MODULE": "ecmccfg", "MACROS": "MASTER_ID=0"}, "master": {"MASTER_ID": "0"},
