@@ -699,7 +699,6 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.error(exc)
             return
         console = SimulationConsole(command, self.startup.parent, self,
-                                    options.detached_online_tools.isChecked(),
                                     stop_with_interrupt=custom_plant, ioc_name=ioc_name,
                                     ioc_shell=ioc_shell)
         if self.simulation_console is not None:

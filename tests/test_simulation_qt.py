@@ -148,10 +148,9 @@ class SimulationTests(unittest.TestCase):
         dialog = SimulationOptionsDialog()
         self.assertIn('may take several minutes', dialog.findChildren(QtWidgets.QLabel)[-1].text())
         console = SimulationConsole(['bash', 'unused'], self.root)
-        self.assertEqual(console.console_tabs.count(), 3)
+        self.assertEqual(console.console_tabs.count(), 2)
         self.assertEqual(console.console_tabs.tabText(0), 'IOC shell')
         self.assertEqual(console.console_tabs.tabText(1), 'Terminal')
-        self.assertEqual(console.console_tabs.tabText(2), 'Online tools')
         console.resize(1000, 700)
         console.show()
         self.app.processEvents()
@@ -161,11 +160,6 @@ class SimulationTests(unittest.TestCase):
                         console.status.geometry().top())
         self.assertLess(console.launch_header.height(), 140)
         console.close()
-
-    def test_detached_online_tools_option_avoids_embedded_navigator(self):
-        console = SimulationConsole(['bash', 'unused'], self.root, detached_online_tools=True)
-        self.assertIsNone(console.online_navigator)
-        self.assertEqual(console.console_tabs.tabText(2), 'Online tools')
 
     def test_missing_runtime_is_reported(self):
         with self.assertRaisesRegex(ValueError, 'runtime is missing'):
@@ -277,7 +271,7 @@ class SimulationTests(unittest.TestCase):
             self.assertEqual(environment.value('EPICS_CA_SERVER_PORT'), '5064')
             self.assertFalse(environment.contains('ETHERCAT_HOST'))
             self.assertEqual(os.environ['EPICS_CA_ADDR_LIST'], 'physical-controller')
-            console = SimulationConsole(['bash', 'unused'], self.root, detached_online_tools=True)
+            console = SimulationConsole(['bash', 'unused'], self.root)
             launched = []
             def detach(process):
                 launched.append((process.program(), process.arguments(), process.processEnvironment()))

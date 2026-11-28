@@ -102,10 +102,6 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
                 .format(project_launcher))
             detected.setWordWrap(True)
             layout.addRow(detected)
-        self.detached_online_tools = QtWidgets.QCheckBox("Open online tools in a separate window")
-        self.detached_online_tools.setChecked(True)
-        self.detached_online_tools.setToolTip("Recommended: isolate EPICS Channel Access and Qt from the simulation console.")
-        layout.addRow(self.detached_online_tools)
         hint = QtWidgets.QLabel(
             "The first local-source launch may take several minutes while the modules are compiled. "
             "Unchanged sources reuse the cached image. Disable local sources to use a prebuilt image.")
@@ -140,7 +136,7 @@ def simulation_online_environment():
 
 
 class SimulationConsole(QtWidgets.QWidget):
-    def __init__(self, command, working_directory, parent=None, detached_online_tools=False,
+    def __init__(self, command, working_directory, parent=None,
                  stop_with_interrupt=False, ioc_name="SIMIOC", ioc_shell=True):
         super().__init__(parent)
         self.command = list(command)
@@ -148,12 +144,9 @@ class SimulationConsole(QtWidgets.QWidget):
         self.stop_requested = False
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.pending_escape = ""
-        self.detached_online_tools = detached_online_tools
         self.stop_with_interrupt = stop_with_interrupt
         self.ioc_name = ioc_name
         self.ioc_shell = ioc_shell
-        self.online_navigator = None
-        self.saved_ca_environment = None
         layout = QtWidgets.QVBoxLayout(self)
         self.launch_header = QtWidgets.QFrame()
         self.launch_header.setFrameShape(QtWidgets.QFrame.StyledPanel)
@@ -214,24 +207,8 @@ class SimulationConsole(QtWidgets.QWidget):
         if not stop_with_interrupt:
             self.terminal = ContainerTerminal("ecmc-engineering-simulation", self)
             self.console_tabs.addTab(self.terminal, "Terminal")
-        self.online_page = QtWidgets.QWidget()
-        online_layout = QtWidgets.QVBoxLayout(self.online_page)
-        if detached_online_tools:
-            note = QtWidgets.QLabel(
-                "Online tools are configured to open in a separate window. Start the IOC, then click Open Online Tools.")
-            note.setWordWrap(True)
-            online_layout.addWidget(note)
-            online_layout.addStretch(1)
-        else:
-            self.online_placeholder = QtWidgets.QLabel(
-                "Start the simulation, then open this tab to load the IOC navigator.")
-            self.online_placeholder.setAlignment(QtCore.Qt.AlignCenter)
-            online_layout.addWidget(self.online_placeholder, 1)
-        if ioc_name:
-            self.console_tabs.addTab(self.online_page, "Online tools")
         if self.console_tabs.count() == 1:
             self.console_tabs.tabBar().hide()
-        self.console_tabs.currentChanged.connect(self.console_tab_changed)
         layout.addWidget(self.console_tabs, 1)
         self.process = QtCore.QProcess(self)
         self.process.setProcessChannelMode(QtCore.QProcess.MergedChannels)
@@ -252,10 +229,6 @@ class SimulationConsole(QtWidgets.QWidget):
         self.online_button.setEnabled(running and not self.stop_requested)
 
     def open_online_tools(self):
-        if not self.detached_online_tools:
-            self.console_tabs.setCurrentWidget(self.online_page)
-            self.load_online_navigator()
-            return
         launcher = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool" / "start_ioc.sh"
         if not launcher.is_file():
             self.append_output("\nOnline tools are missing. Run git submodule update --init --recursive.\n")
@@ -271,50 +244,6 @@ class SimulationConsole(QtWidgets.QWidget):
             self.append_output("\nLaunched IOC navigator for {} on localhost.\n".format(self.ioc_name))
         else:
             self.append_output("\nCould not launch online tools: " + process.errorString() + "\n")
-
-    def console_tab_changed(self, _index):
-        if (self.console_tabs.currentWidget() is self.online_page
-                and not self.detached_online_tools):
-            self.load_online_navigator()
-
-    def load_online_navigator(self):
-        if self.online_navigator is not None:
-            return
-        if not hasattr(self, "process") or self.process.state() == QtCore.QProcess.NotRunning:
-            return
-        self.enable_simulation_ca_environment()
-        try:
-            from ecmc_ioc_navigator import IocNavigator
-            self.online_navigator = IocNavigator(self.ioc_name, parent=self.online_page, live_health=False)
-            layout = self.online_page.layout()
-            layout.removeWidget(self.online_placeholder)
-            self.online_placeholder.deleteLater()
-            layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(self.online_navigator)
-            self.online_navigator.show()
-        except (ImportError, RuntimeError) as error:
-            self.online_placeholder.setText("Could not load embedded online tools: " + str(error))
-            self.restore_ca_environment()
-
-    def enable_simulation_ca_environment(self):
-        names = ("EPICS_CA_AUTO_ADDR_LIST", "EPICS_CA_ADDR_LIST",
-                 "EPICS_CA_SERVER_PORT", "EPICS_CA_REPEATER_PORT", "ETHERCAT_HOST")
-        self.saved_ca_environment = {name: os.environ.get(name) for name in names}
-        os.environ.update({
-            "EPICS_CA_AUTO_ADDR_LIST": "NO", "EPICS_CA_ADDR_LIST": "127.0.0.1",
-            "EPICS_CA_SERVER_PORT": "5064", "EPICS_CA_REPEATER_PORT": "5065",
-        })
-        os.environ.pop("ETHERCAT_HOST", None)
-
-    def restore_ca_environment(self):
-        if self.saved_ca_environment is None:
-            return
-        for name, value in self.saved_ca_environment.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-        self.saved_ca_environment = None
 
     def start(self):
         if self.is_running():
@@ -383,14 +312,6 @@ class SimulationConsole(QtWidgets.QWidget):
         self.set_controls(False)
         if self.terminal is not None:
             self.terminal.disconnect_terminal()
-        if self.online_navigator is not None:
-            self.online_navigator.close()
-            self.online_navigator.deleteLater()
-            self.online_navigator = None
-            self.online_placeholder = QtWidgets.QLabel("Start the simulation, then open this tab to load the IOC navigator.")
-            self.online_placeholder.setAlignment(QtCore.Qt.AlignCenter)
-            self.online_page.layout().addWidget(self.online_placeholder, 1)
-        self.restore_ca_environment()
         if exit_status == QtCore.QProcess.NormalExit and code == 0:
             self.status.setText("Simulation stopped")
         else:
@@ -401,14 +322,12 @@ class SimulationConsole(QtWidgets.QWidget):
         if error == QtCore.QProcess.FailedToStart:
             self.set_controls(False)
             self.status.setText("Could not start simulation")
-            self.restore_ca_environment()
 
     def closeEvent(self, event):
         if self.is_running():
             self.request_stop()
             event.ignore()
         else:
-            self.restore_ca_environment()
             event.accept()
 
 

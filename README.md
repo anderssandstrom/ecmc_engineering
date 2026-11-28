@@ -345,9 +345,8 @@ an existing image to run without building.
 Unsaved project changes prompt you to **Save** or **Cancel** before launch. The
 startup directory (including `cfg/`) is mounted read-only into the container.
 
-The **Simulation — SIMIOC** view has separate **IOC shell**, **Terminal**, and
-**Online tools** tabs. The IOC navigator is embedded by default; select **Open
-online tools in a separate window** when starting the simulation to keep it detached.
+The **Simulation — SIMIOC** view has **IOC shell** and **Terminal** tabs.
+Use **Open Online Tools** to launch the IOC navigator in a separate process.
 The IOC shell provides startup output and simulation logs. The terminal opens a
 general Bash shell in the same container; connect it after the container has started.
 Type an IOC shell command such as `dbl` in the command field and press **Enter**
