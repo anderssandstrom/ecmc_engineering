@@ -102,6 +102,15 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.editor = QtWidgets.QPlainTextEdit()
         self.editor.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
         self.editor.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+        self.editor_completion = QtWidgets.QCompleter([], self.editor)
+        self.editor_completion.setWidget(self.editor)
+        self.editor_completion.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
+        self.editor_completion.activated[str].connect(self.insert_entry_completion)
+        self.completion_action = QtWidgets.QAction("Complete EtherCAT entry", self.editor) if hasattr(QtWidgets, "QAction") else QtGui.QAction("Complete EtherCAT entry", self.editor)
+        self.completion_action.setShortcut("Ctrl+Space")
+        self.completion_action.setShortcutContext(QtCore.Qt.WidgetShortcut)
+        self.completion_action.triggered.connect(self.complete_entry)
+        self.editor.addAction(self.completion_action)
         self.editor.setPlaceholderText("New IOC Project → enter IOC name → choose parent directory → Add Require → Add Slave")
         self.editor.setEnabled(False)
         self.editor.textChanged.connect(self.edit_changed)
@@ -142,6 +151,43 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             action.setShortcutContext(QtCore.Qt.WidgetShortcut)
             action.triggered.connect(lambda checked=False, callback=callback: callback())
             self.tree.addAction(action)
+
+    def complete_entry(self):
+        import re
+        if not self.current or self.current.suffix.lower() not in {".yaml", ".yml", ".plc"}:
+            return
+        self.ensure_fresh_objects()
+        cursor = self.editor.textCursor()
+        prefix = cursor.block().text().encode("utf-16-le")[:cursor.positionInBlock()*2].decode("utf-16-le", errors="ignore")
+        match = re.search(r"(?<![\\w.])ec([0-9]+)\\.s([0-9]+)\\.([A-Za-z_][A-Za-z0-9_]*)?$", prefix)
+        if not match:
+            self.statusBar().showMessage("Type a literal ec<master>.s<slave>. entry prefix, then Ctrl+Space.", 4000)
+            return
+        entries = [entry for entry in self.slave_entry_choices(match.group(2))
+                   if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", entry)]
+        partial = match.group(3) or ""
+        if not any(entry.lower().startswith(partial.lower()) for entry in entries):
+            self.statusBar().showMessage("No matching literal entries in the hardware inventory.", 4000)
+            return
+        self._completion_context = (self.current, cursor.position(), partial, self.editor.document().revision())
+        self.editor_completion.setModel(QtCore.QStringListModel(entries, self.editor_completion))
+        self.editor_completion.setCompletionPrefix(partial)
+        rect = self.editor.cursorRect()
+        rect.setWidth(max(240, self.editor_completion.popup().sizeHintForColumn(0) + 24))
+        self.editor_completion.complete(rect)
+
+    def insert_entry_completion(self, entry):
+        context = getattr(self, "_completion_context", None)
+        if not context:
+            return
+        path, position, partial, revision = context
+        self._completion_context = None
+        cursor = self.editor.textCursor()
+        if self.current != path or cursor.position() != position or self.editor.document().revision() != revision:
+            return
+        cursor.movePosition(QtGui.QTextCursor.Left, QtGui.QTextCursor.KeepAnchor, len(partial))
+        cursor.insertText(entry)
+        self.editor.setTextCursor(cursor)
 
     def error(self, text):
         QtWidgets.QMessageBox.critical(self, "Engineering Studio", str(text))
