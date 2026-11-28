@@ -607,7 +607,7 @@ class ObjectEditingMixin:
         if path.exists() or path in self.buffers:
             self.show_file(path)
             return
-        text = core.ValidatorApp._starter_file_content(None, obj.kind)
+        text = core.starter_file_content(obj.kind)
         if not text:
             self.error("Create this file in the source editor or select an existing file in Edit Object.")
             return
