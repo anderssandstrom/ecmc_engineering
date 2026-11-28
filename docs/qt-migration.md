@@ -1,9 +1,9 @@
-# Qt engineering migration
+# Qt engineering workspace
 
 The Qt workspace uses the existing startup parser, repository inventory and
 validator. `engineering/ecmc_project_commands.py` handles source command values and rendering;
-`engineering/ecmc_object_editor_qt.py` supplies field dialogs and tree actions. The Tk editor
-remains available throughout migration.
+`engineering/ecmc_object_editor_qt.py` supplies field dialogs and tree actions. The shared parser and validator live in `engineering/ecmc_project_backend.py`.
+Qt is the sole graphical workspace.
 
 ## Available
 
@@ -24,13 +24,19 @@ remains available throughout migration.
 - Object-action undo/redo, unsaved-change prompts, and starter linked files.
 - Embedded IOC navigator and selected-axis/slave online tool launch actions.
 
-## Still to migrate
+## Editor assistance
 
-- Specialised ECMC signature/parameter builder (the command field works now).
-- Editor completion, macro hover, EtherCAT entry pickers, and targeted fixes.
-- Multiple-object selection, grouped/sorted view alternatives, and file browser.
-- Richer component filtering and live field-specific help.
-- Persistent workspace layout and project/IOC association.
+- Searchable ECMC command signature chooser with editable arguments.
+- Ctrl+Space completion for literal or unambiguous macro-based EtherCAT addresses in YAML and PLC.
+- Macro hover estimates and searchable offline EtherCAT entry browser.
+- Hardware-aware component and channel suggestions, drive/encoder selection and limit input suggestions.
+
+## Follow-up features
+
+- Targeted validation fixes and richer project navigation as needed.
+- Controller hardware discovery/import.
+- Persistent workspace settings deferred.
+- Hardware-specific YAML generation and profile integration.
 
 ## Behaviour to know
 

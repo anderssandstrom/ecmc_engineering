@@ -97,7 +97,6 @@ Optional features require additional software:
 
 - caQtDM for graphical control panels
 - SSH for remote SDO access; the remote IOC host must provide its EtherCAT tools
-- Tkinter only for the legacy Tk workspace
 
 Start the Qt Studio after installing the applicable dependencies:
 
@@ -169,7 +168,7 @@ The existing manual launchers remain available for interactive debugging.
 
 ## Repository Layout
 
-- `engineering/`: Qt and Tk workspace application and its Python modules
+- `engineering/`: Qt workspace and shared Python backend
 - `tests/`: engineering workspace and launcher regression checks
 - `ecmccfg/`: submodule with startup scripts, hardware descriptions, examples, and framework files
 - `ecmccomp/`: submodule with supported component definitions
@@ -229,8 +228,7 @@ position input, and commented status/homing options.
 Configure the marked scaling/tuning values and supply `DRV_SID`, `ENC_SID`,
 `LIMIT_FWD`, and `LIMIT_BWD` for the axis; additional encoders use `ENC_SID` and
 optional `ENC_CH`. The initial axis drive setup is CSV/DS402 and must be adapted
-for other drive types or CSP. Template files live in `templates/` and are shared
-by the Qt and Tk editors.
+for other drive types or CSP. Template files live in `templates/`.
 
 Changes remain in memory
 until **Save All**; switching projects or closing prompts about unsaved work.
@@ -262,10 +260,8 @@ when YAML has no host, the manually entered session host is used. Switching
 projects clears the remembered host. No live settings are automatically written back to
 project files.
 
-The migration is still in progress. The Tk application below retains specialised
-command-building and assistance features not yet ported. See
-[Qt migration status](docs/qt-migration.md). Controller hardware import is not
-implemented yet.
+Qt is the sole graphical workspace. See [Qt workspace status](docs/qt-migration.md).
+Controller hardware import is not implemented yet.
 The launcher uses the same Qt Python selection as the online tools, including
 the `ECMC_PYTHON` override.
 
@@ -273,26 +269,6 @@ Run the Qt regression checks using a Python environment with Qt installed:
 
 ```bash
 python -m unittest discover -s tests -p "test_*qt.py" -v
-```
-
-### Existing Tk workspace
-
-Run from the repository root:
-
-```bash
-python -m engineering.ecmc_engineering_studio --startup examples/startup_local_hw.cmd
-```
-
-Example using a startup file from the `ecmccfg` submodule:
-
-```bash
-python -m engineering.ecmc_engineering_studio --startup ecmccfg/examples/PSI/lab_setup/stepper_bissc/startup_local_hw.cmd
-```
-
-You can also start without `--startup` and open a file from the GUI afterwards:
-
-```bash
-python -m engineering.ecmc_engineering_studio
 ```
 
 ## Simulation Runtime
@@ -676,14 +652,12 @@ without connecting to an IOC:
 ./ecmc_cfg_tool/start_ioc.sh --demo
 ```
 
-The navigator opens online tools in tabs or separate windows. At this stage the
-project editor and online navigator are separate applications; project-to-IOC
-mapping and configuration write-back are not yet integrated.
+The navigator can be embedded in the Qt workspace or launched independently.
+Configuration write-back is not yet integrated.
 
 Online tools require `PyQt5` or `PySide6`. Live EPICS access additionally requires
 `pyepics` or the `caget` and `caput` command-line tools. Remote SDO access uses SSH
-and EtherCAT tools on the remote host. These dependencies are optional for the
-Tkinter project editor. Set `ECMC_PYTHON` to select the online tools' Python
+and EtherCAT tools on the remote host. Set `ECMC_PYTHON` to select the Qt Python
 interpreter if needed.
 
 See [the online tools documentation](ecmc_cfg_tool/README_qt_app.md) for individual
@@ -701,32 +675,19 @@ axis, controller, motion, DAQ, and SDO launchers and their requirements.
 
 ## Typical Workflow
 
-To start a new project, click **New Startup...** and choose a new `.cmd` filename.
-Use **Add... → Require** to add the module requirement (the default module is
-`ecmccfg`), then **Add... → Slave** to choose hardware and a slave ID. Add axis,
-macro, or PLC objects from the same menu. With no object selected, additions go
-at the end of the startup file; with an object selected, they go after it.
-The **Add** action also offers to create a startup file if none is open.
-Object additions are written to the startup file immediately.
-
-1. Open a startup file.
-2. Inspect the project in `Flow` view or switch to `Objects` view for large systems.
-3. Use filters, search, and `Compact` mode to focus on slaves, axes, PLCs, issues, or unsaved changes.
-4. Select an object to see its `Details`, `Context`, `Resolved`, and `Help`.
-5. Edit from the object buttons, the `Quick Edit` row, or the full edit dialog.
-6. Validate the startup and use `Help` / `Problems & Suggestions` to jump to issues and apply fixes.
-7. Save the current file or use `Save All`.
+1. Start with `./start_engineering_qt.sh`.
+2. Choose New IOC Project or Open Project.
+3. Use Add → Require, Add → Slave and Add → Axis to configure the IOC.
+4. Edit objects and linked files in the workspace. Use Ctrl+Space for EtherCAT entry completion in YAML and PLC files.
+5. Validate the project and inspect the Problems pane.
+6. Use Save All to write changes; edits are buffered until saved.
+7. Choose Simulate to launch the saved project or Connect / Demo to open the navigator.
 
 ## Requirements
 
-- Python 3
-- `tkinter`
-- all git submodules present:
-  - `ecmccfg`
-  - `ecmccomp`
-  - `ecmc`
-
-The `ecmc_cfg_tool` submodule is needed when using the online tools described above.
+- Python 3.9 or newer and PyQt5 or PySide6.
+- Initialized Git submodules (including ecmc_cfg_tool).
+- Podman for simulation; EPICS client access for live tools.
 
 ## Notes
 
@@ -749,8 +710,6 @@ navigator `--caqtdm-dir` takes priority, followed by `ECMC_CAQTDM_DIR`, existing
 display paths so embedded panels can be found too.
 
 - The tool reads startup scripts, linked YAML/PLC files, `ecmccfg` hardware data, `ecmccomp` component metadata, and ECMC command information from the submodules.
-- On some Python installations, `tkinter` is missing. In that case the GUI will not start until Tk support is installed.
-- On macOS, some Tk widgets can behave a bit differently than on Linux. The main target environment is Red Hat/Linux, but the tool is also intended to remain usable on macOS.
 
 
 # Test on redhat:
