@@ -205,6 +205,59 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         with self.assertRaisesRegex(ValueError, 'CH_ID'):
             w.check_object_values('component', {'COMP': 'Motor-Generic-2Phase-Stepper', 'CH_ID': '0'})
 
+    def test_slave_entry_suggestions_preserve_macro(self):
+        w = self.window
+        with patch.dict(w.inventory.hardware_entries, {
+            'EL7041-0052': {'positionActual'}, 'EL1008': {'binaryInput01'}
+        }):
+            dialog = ObjectDialog(w, 'ecdataitem', {
+                'STRT_ENTRY_S_ID': '0', 'STRT_ENTRY_NAME': '${ENTRY}'
+            })
+            try:
+                entry = dialog.findChild(QtWidgets.QComboBox, 'field_STRT_ENTRY_NAME')
+                slave = dialog.findChild(QtWidgets.QComboBox, 'field_STRT_ENTRY_S_ID')
+                self.assertIsNotNone(entry)
+                self.assertIn('positionActual', [entry.itemText(i) for i in range(entry.count())])
+                slave.setCurrentText('1')
+                self.assertIn('binaryInput01', [entry.itemText(i) for i in range(entry.count())])
+                self.assertNotIn('positionActual', [entry.itemText(i) for i in range(entry.count())])
+                self.assertEqual(entry.currentText(), '${ENTRY}')
+                slave.setCurrentText('${SLAVE}')
+                self.assertEqual(entry.count(), 1)
+                self.assertEqual(entry.currentText(), '${ENTRY}')
+            finally:
+                dialog.deleteLater()
+
+    def test_component_suggestions_follow_hardware_and_preserve_channel(self):
+        w = self.window
+        from types import SimpleNamespace
+        definitions = {
+            'Stepper': SimpleNamespace(comp_type='motor'),
+            'Encoder': SimpleNamespace(comp_type='encoder'),
+        }
+        support = {
+            'Drive': {'motor': SimpleNamespace(channel_count=2, supported_macros=set())},
+            'Reader': {'encoder': SimpleNamespace(channel_count=4, supported_macros=set())},
+        }
+        with patch.dict(w.inventory.component_definitions, definitions, clear=True), patch.dict(w.inventory.component_support, support, clear=True):
+            dialog = ObjectDialog(w, 'component', {
+                'EC_COMP_TYPE': 'Drive', 'COMP': 'Stepper', 'CH_ID': '${CH}'
+            })
+            try:
+                comp = dialog.findChild(QtWidgets.QComboBox, 'field_COMP')
+                hw = dialog.findChild(QtWidgets.QComboBox, 'field_EC_COMP_TYPE')
+                ch = dialog.findChild(QtWidgets.QComboBox, 'field_CH_ID')
+                self.assertEqual([comp.itemText(i) for i in range(comp.count())], ['', 'Stepper'])
+                self.assertEqual([ch.itemText(i) for i in range(ch.count())], ['', '1', '2'])
+                hw.setCurrentText('Reader')
+                self.assertEqual([comp.itemText(i) for i in range(comp.count())], ['', 'Encoder'])
+                self.assertEqual(comp.currentText(), 'Stepper')
+                comp.setCurrentText('Encoder')
+                self.assertEqual([ch.itemText(i) for i in range(ch.count())], ['', '1', '2', '3', '4'])
+                self.assertEqual(ch.currentText(), '${CH}')
+            finally:
+                dialog.deleteLater()
+
     def test_all_types_have_working_dialogs(self):
         for kind in OBJECT_TYPES:
             dialog = ObjectDialog(self.window, kind, self.window.initial_values(kind))
