@@ -113,6 +113,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.editor.addAction(self.completion_action)
         self.editor.setPlaceholderText("New IOC Project → enter IOC name → choose parent directory → Add Require → Add Slave")
         self.editor.setEnabled(False)
+        self.editor.viewport().installEventFilter(self)
         self.editor.textChanged.connect(self.edit_changed)
         split.addWidget(self.editor)
         self.properties = QtWidgets.QTabWidget()
@@ -166,6 +167,36 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                               if v not in ("<unresolved>", "<file default>")})
                 scopes.append(scope)
         return scopes or [global_macros]
+
+    def macro_hover_text(self, line, column):
+        for match in core.MACRO_REF_RE.finditer(line):
+            if not match.start() <= column < match.end():
+                continue
+            expression = match.group(0)
+            values = sorted({core._expand_text_macros(expression, scope)
+                             for scope in self.editor_macro_scopes()})
+            if values == [expression]:
+                return expression + "\nUnresolved in project inventory"
+            label = "Project estimate (not IOC runtime)"
+            if len(values) > 1:
+                label = "Different linked-file configurations"
+            return expression + "\n" + label + ":\n" + "\n".join(values[:12]) + ("\n…" if len(values) > 12 else "")
+        return ""
+
+    def eventFilter(self, watched, event):
+        if hasattr(self, "editor") and watched is self.editor.viewport() and event.type() == QtCore.QEvent.ToolTip:
+            if self.current and not self.rebuild_timer.isActive():
+                cursor = self.editor.cursorForPosition(event.pos())
+                line = cursor.block().text()
+                column = len(line.encode("utf-16-le")[:cursor.positionInBlock()*2].decode("utf-16-le", errors="ignore"))
+                hint = self.macro_hover_text(line, column)
+                if hint:
+                    import html
+                    QtWidgets.QToolTip.showText(event.globalPos(), "<pre>" + html.escape(hint) + "</pre>", self.editor)
+                    return True
+            QtWidgets.QToolTip.hideText()
+            return True
+        return super().eventFilter(watched, event)
 
     def entry_completion_candidates(self, prefix):
         import re
