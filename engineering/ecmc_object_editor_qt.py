@@ -349,6 +349,56 @@ class ObjectEditingMixin:
         hw_desc = dict(matches[0].details).get("HW_DESC", "")
         return sorted(self.inventory.hardware_entries.get(hw_desc, set()))
 
+    def browse_slave_entries(self):
+        self.ensure_fresh_objects()
+        obj = self.object_for_item()
+        if not obj or obj.kind != "slave" or obj.slave_id is None:
+            return
+        entries = self.slave_entry_choices(str(obj.slave_id))
+        if not entries:
+            self.statusBar().showMessage("No unambiguous hardware entry inventory for this slave.", 5000)
+            return
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("EtherCAT entries — slave {}".format(obj.slave_id))
+        dialog.resize(540, 420)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        layout.addWidget(QtWidgets.QLabel("HW_DESC: " + dict(obj.details).get("HW_DESC", "")))
+        search = QtWidgets.QLineEdit()
+        search.setPlaceholderText("Filter entries…")
+        layout.addWidget(search)
+        items = QtWidgets.QListWidget()
+        layout.addWidget(items, 1)
+        mode = QtWidgets.QCheckBox("Copy full EtherCAT path (active master macro)")
+        mode.setChecked(True)
+        layout.addWidget(mode)
+        layout.addWidget(QtWidgets.QLabel("Offline definitions; entry templates may contain unresolved macros."))
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+        copy = buttons.addButton("Copy", QtWidgets.QDialogButtonBox.ActionRole)
+        layout.addWidget(buttons)
+        def refresh():
+            items.clear()
+            items.addItems([entry for entry in entries if search.text().lower() in entry.lower()])
+            if items.count():
+                items.setCurrentRow(0)
+            copy.setEnabled(items.count() > 0)
+        def copy_entry(*_):
+            item = items.currentItem()
+            if item:
+                value = item.text()
+                if mode.isChecked():
+                    value = "ec${{ECMC_EC_MASTER_ID=0}}.s{}.{}".format(obj.slave_id, value)
+                QtWidgets.QApplication.clipboard().setText(value)
+                self.statusBar().showMessage("Copied EtherCAT entry", 3000)
+        search.textChanged.connect(refresh)
+        copy.clicked.connect(copy_entry)
+        items.itemDoubleClicked.connect(copy_entry)
+        buttons.rejected.connect(dialog.reject)
+        refresh()
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
     def motion_slave_choices(self, stems):
         ids = {obj.slave_id for obj in self.all_objects()
                if obj.kind == "slave" and obj.slave_id is not None}
@@ -691,6 +741,8 @@ class ObjectEditingMixin:
                 children = menu.addMenu("Add Child")
                 for kind in CHILD_TYPES[obj.kind]:
                     children.addAction(OBJECT_TYPES[kind][0] + "…", lambda checked=False, kind=kind: self.add_object(kind))
+            if obj.kind == "slave":
+                menu.addAction("Browse EtherCAT Entries…", self.browse_slave_entries)
             if obj.kind in {"axis", "configured_axis", "slave"}:
                 online = menu.addMenu("Online Tools")
                 actions = [("SDO Browser", "sdo")] if obj.kind == "slave" else [
