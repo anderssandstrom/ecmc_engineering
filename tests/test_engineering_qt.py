@@ -258,6 +258,33 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
             finally:
                 dialog.deleteLater()
 
+    def test_axis_hardware_suggestions(self):
+        w = self.window
+        with patch.dict(w.inventory.hardware_entries, {
+            'EL7041-0052': {'velocitySetpoint01', 'positionActual01', 'positionActual01_2'},
+            'EL1008': {'binaryInput01', 'binaryInput02'}
+        }, clear=True):
+            dialog = ObjectDialog(w, 'axis', {
+                'FILE': './axis.yaml', 'DRV_SID': '0', 'ENC_SID': '0',
+                'DRV_CH': '01', 'ENC_CH': '${CHANNEL}', 'LIMIT_FWD': '${LIMIT}'
+            })
+            try:
+                def choices(key):
+                    widget = dialog.findChild(QtWidgets.QComboBox, 'field_' + key)
+                    return [widget.itemText(i) for i in range(widget.count())]
+                self.assertEqual(choices('DRV_SID'), ['', '0'])
+                self.assertEqual(choices('ENC_SID'), ['', '0'])
+                self.assertEqual(choices('DRV_CH'), ['', '01'])
+                self.assertEqual(choices('ENC_CH'), ['', '01'])
+                self.assertIn('ec${ECMC_EC_MASTER_ID=0}.s1.binaryInput02', choices('LIMIT_FWD'))
+                self.assertEqual(dialog.values()['LIMIT_FWD'], '${LIMIT}')
+                self.assertEqual(dialog.values()['ENC_CH'], '${CHANNEL}')
+                dialog.findChild(QtWidgets.QComboBox, 'field_ENC_SID').setCurrentText('${ENC_SID}')
+                self.assertEqual(choices('ENC_CH'), [''])
+                self.assertEqual(dialog.values()['ENC_CH'], '${CHANNEL}')
+            finally:
+                dialog.deleteLater()
+
     def test_all_types_have_working_dialogs(self):
         for kind in OBJECT_TYPES:
             dialog = ObjectDialog(self.window, kind, self.window.initial_values(kind))
