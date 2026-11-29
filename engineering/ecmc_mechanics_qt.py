@@ -1,4 +1,6 @@
 """Explicit host mechanical worker controls; no CA operations in the GUI."""
+import hashlib
+from pathlib import Path
 from qt_compat import QtCore, QtWidgets
 from .ecmc_simulation_qt import simulation_online_environment
 
@@ -10,11 +12,14 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.ioc_running = ioc_running
         self.checked = False
         self.checking = False
+        self.checked_digest = None
+        self.pending_digest = None
         self.process = QtCore.QProcess(self)
         self.process.setProcessEnvironment(simulation_online_environment())
         self.process.setProcessChannelMode(QtCore.QProcess.MergedChannels)
         self.process.readyReadStandardOutput.connect(self.read_output)
         self.process.finished.connect(self.finished)
+        self.process.started.connect(self.started)
         self.process.errorOccurred.connect(self.failed)
         layout = QtWidgets.QVBoxLayout(self)
         note = QtWidgets.QLabel("Experimental mechanical plant. Wait for IOC startup, then "
@@ -49,9 +54,35 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.start_button.setEnabled(available and self.checked)
         self.stop_button.setEnabled(self.running())
 
+    def configuration_digest(self):
+        digest = hashlib.sha256()
+        for flag in ("--mechanics", "--settings"):
+            if flag in self.command:
+                path = Path(self.command[self.command.index(flag)+1])
+                digest.update(flag.encode("ascii"))
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+        return digest.hexdigest()
+
+    def started(self):
+        if not self.checking:
+            self.status.setText("Plant process running — see log")
+
     def launch(self, check):
         if not self.ioc_running() or self.running() or (not check and not self.checked):
             return
+        try:
+            digest = self.configuration_digest()
+        except OSError as exc:
+            self.checked = False
+            self.status.setText(str(exc))
+            self.refresh()
+            return
+        if not check and digest != self.checked_digest:
+            self.checked = False
+            self.status.setText("Configuration changed — check again")
+            self.refresh()
+            return
+        self.pending_digest = digest
         self.checked = False
         self.checking = check
         self.status.setText("Checking…" if check else "Starting plant…")
@@ -66,6 +97,7 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.read_output()
         self.checked = (self.checking and code == 0 and
                         exit_status == QtCore.QProcess.NormalExit and self.ioc_running())
+        self.checked_digest = self.pending_digest if self.checked else None
         self.status.setText("Native records verified" if self.checked else
                             "Stopped" if code == 0 else f"Exited: {code}")
         self.refresh()

@@ -293,6 +293,7 @@ class SimulationConsole(QtWidgets.QWidget):
         self.ioc_name = ioc_name
         self.ioc_shell = ioc_shell
         self.mechanical = None
+        self._ioc_stop_pending = False
         layout = QtWidgets.QVBoxLayout(self)
         self.launch_header = QtWidgets.QFrame()
         self.launch_header.setFrameShape(QtWidgets.QFrame.StyledPanel)
@@ -376,6 +377,8 @@ class SimulationConsole(QtWidgets.QWidget):
             from .ecmc_mechanics_qt import MechanicalPanel
             self.mechanical = MechanicalPanel(mechanical,
                 lambda: self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
+            self.mechanical.process.finished.connect(self._mechanical_finished)
+            self.mechanical.process.errorOccurred.connect(lambda *_: self._mechanical_finished())
             self.console_tabs.addTab(self.mechanical, "Mechanical plant")
             self.console_tabs.tabBar().show()
         if ioc_name and not mechanical:
@@ -469,8 +472,20 @@ class SimulationConsole(QtWidgets.QWidget):
         if not self.is_running() or self.stop_requested:
             return
         self.stop_requested = True
-        if self.mechanical is not None:
+        if self.mechanical is not None and self.mechanical.running():
+            self._ioc_stop_pending = True
+            self.set_controls(False)
+            self.status.setText("Stopping mechanical plant before IOC…")
             self.mechanical.stop()
+            return
+        self._stop_ioc_process()
+
+    def _mechanical_finished(self, *_):
+        if self._ioc_stop_pending and not self.mechanical.running():
+            self._ioc_stop_pending = False
+            self._stop_ioc_process()
+
+    def _stop_ioc_process(self):
         if self.acceptance is not None:
             self.acceptance.cancel()
         if self.fault_injection is not None:
