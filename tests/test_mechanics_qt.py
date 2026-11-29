@@ -82,3 +82,20 @@ class MechanicsStudioTests(unittest.TestCase):
             console.append_process_output("All initialization complete")
             start.assert_called_once()
         console.close()
+
+    def test_online_tools_independent_of_plant_readiness(self):
+        from engineering.ecmc_simulation_qt import SimulationConsole
+        console = SimulationConsole(["fake"], ".", mechanical=["python", "ioc.py"])
+        try:
+            for active in (False, True, False):
+                console.mechanical.active = active
+                console.set_controls(True)
+                self.assertTrue(console.online_button.isEnabled())
+            console.stop_requested = True
+            console.set_controls(True)
+            self.assertFalse(console.online_button.isEnabled())
+            console.stop_requested = False
+            console.set_controls(False)
+            self.assertFalse(console.online_button.isEnabled())
+        finally:
+            console.close()

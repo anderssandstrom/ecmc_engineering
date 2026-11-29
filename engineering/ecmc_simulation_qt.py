@@ -421,8 +421,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.input.setEnabled(running and not self.stop_requested)
         self.send_button.setEnabled(running and not self.stop_requested)
         self.stop_button.setEnabled(running and not self.stop_requested)
-        self.online_button.setEnabled(running and not self.stop_requested and
-                                      (self.mechanical is None or self.mechanical.active))
+        # Diagnostics must remain accessible even if the simulated plant fails.
+        self.online_button.setEnabled(running and not self.stop_requested)
         if self.acceptance is not None:
             self.acceptance.refresh_controls()
         if self.fault_injection is not None:
