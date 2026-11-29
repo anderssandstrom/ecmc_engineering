@@ -73,7 +73,7 @@ def mechanical_command(repository, config, settings=None):
         except (OSError, ValueError) as exc:
             raise ValueError("Invalid native settings: " + str(exc)) from exc
         if not isinstance(values, dict) or any(
-                not re.fullmatch(r"ec[0-9]+\\.s[0-9]+(?:\\.ch0[12])?", key)
+                not re.fullmatch(r"ec[0-9]+\.s[0-9]+(?:\.ch0[12])?", key)
                 or not isinstance(value, dict) for key, value in values.items()):
             raise ValueError("Invalid per-slave native settings.")
         command += ["--settings", str(settings)]
