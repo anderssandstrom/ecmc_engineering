@@ -85,6 +85,26 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         layout.addLayout(toolbar)
         self.path_label = QtWidgets.QLabel("Create a new IOC project or open an existing startup file to begin.")
         layout.addWidget(self.path_label)
+        selection_row = QtWidgets.QHBoxLayout()
+        self.selection_label = QtWidgets.QLabel("Select a project object")
+        self.selection_label.setTextFormat(QtCore.Qt.PlainText)
+        selection_row.addWidget(self.selection_label, 1)
+        self.selection_actions = {}
+        for key, label, callback in (
+                ("edit", "Edit", self.edit_object),
+                ("file", "Open file", self.open_selected_linked_file),
+                ("axis", "Axis Config", lambda: self.open_object_online("axis")),
+                ("motion", "Motion", lambda: self.open_object_online("motion")),
+                ("controller", "Tuning", lambda: self.open_object_online("controller")),
+                ("compare", "Compare YAML", self.compare_axis_online),
+                ("entries", "Entries", self.browse_slave_entries),
+                ("sdo", "SDO", lambda: self.open_object_online("sdo"))):
+            button = QtWidgets.QPushButton(label)
+            button.clicked.connect(lambda checked=False, callback=callback: callback())
+            button.hide()
+            self.selection_actions[key] = button
+            selection_row.addWidget(button)
+        layout.addLayout(selection_row)
         vertical = QtWidgets.QSplitter(QtCore.Qt.Vertical)
         layout.addWidget(vertical, 1)
         split = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
@@ -137,8 +157,24 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.problems.itemClicked.connect(self.select_item)
         self.problems.setColumnWidth(0, 85)
         self.problems.setColumnWidth(1, 240)
-        vertical.addWidget(self.problems)
-        vertical.setSizes([600, 150])
+        problem_panel = QtWidgets.QWidget()
+        problem_layout = QtWidgets.QVBoxLayout(problem_panel)
+        problem_layout.setContentsMargins(0, 0, 0, 0)
+        self.problems_toggle = QtWidgets.QToolButton()
+        self.problems_toggle.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self.problems_toggle.setCheckable(True)
+        self.problems_toggle.setArrowType(QtCore.Qt.RightArrow)
+        self.problems_toggle.setText("Problems — not validated")
+        problem_layout.addWidget(self.problems_toggle)
+        problem_layout.addWidget(self.problems)
+        self.problems.hide()
+        self.problems_toggle.toggled.connect(self.toggle_problems)
+        vertical.addWidget(problem_panel)
+        self.project_splitter = vertical
+        vertical.setCollapsible(1, False)
+        vertical.setStretchFactor(0, 1)
+        vertical.setStretchFactor(1, 0)
+        vertical.setSizes([750, 30])
         self.rebuild_timer = QtCore.QTimer(self)
         self.rebuild_timer.setSingleShot(True)
         self.rebuild_timer.setInterval(400)
@@ -275,6 +311,8 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             dirty = self.buffers[self.current] != self.saved[self.current]
             self.path_label.setText(str(self.current) + (" • unsaved" if dirty else ""))
             self.problems.clear()
+            self.problems_toggle.setText("Problems — validation outdated")
+            self.problems_toggle.setChecked(False)
             self.rebuild_timer.start()
 
     def show_file(self, path, line=1):
@@ -303,7 +341,37 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.show_file(*location)
         self.show_properties(self.object_for_item(item))
 
+    def open_selected_linked_file(self):
+        obj = self.object_for_item()
+        if obj and obj.linked_file:
+            self.show_file(obj.linked_file)
+
+    def update_selection_actions(self, obj):
+        from .ecmc_project_commands import OBJECT_TYPES
+        keys = set()
+        if obj:
+            if obj.kind in OBJECT_TYPES:
+                keys.add("edit")
+            if obj.linked_file:
+                keys.add("file")
+            if obj.kind in ("axis", "configured_axis"):
+                keys.update(("axis", "motion", "controller"))
+                if obj.linked_file and obj.linked_file.suffix.lower() in (".yaml", ".yml"):
+                    keys.add("compare")
+            elif obj.kind == "slave":
+                keys.update(("entries", "sdo"))
+        self.selection_label.setText(obj.title if obj else "Select a project object")
+        for key, button in self.selection_actions.items():
+            button.setVisible(key in keys)
+
+    def toggle_problems(self, expanded):
+        self.problems.setVisible(expanded)
+        self.problems_toggle.setArrowType(QtCore.Qt.DownArrow if expanded else QtCore.Qt.RightArrow)
+        total = max(100, self.project_splitter.height())
+        self.project_splitter.setSizes([max(0, total - 180), 180] if expanded else [total, 0])
+
     def show_properties(self, obj):
+        self.update_selection_actions(obj)
         self.details.clear()
         self.context.clear()
         if not obj:
@@ -605,12 +673,14 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.tree.setCurrentItem(self.object_items[selected_key])
             self.show_properties(self.object_for_item())
         self.tree.blockSignals(False)
+        self.show_properties(self.object_for_item())
         self.filter_objects()
 
     def validate(self):
         if not self.startup:
             return
         self.problems.clear()
+        self.problems_toggle.setText("Problems — validation not completed")
         try:
             result = core.validate_project(self.startup, self.buffers[self.startup], self.inventory, self.buffers)
         except Exception as exc:
@@ -619,7 +689,10 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         for issue in result.issues:
             item = QtWidgets.QTreeWidgetItem(self.problems, [issue.severity, "{}:{}".format(issue.source.name, issue.line), issue.message])
             item.setData(0, QtCore.Qt.UserRole, (issue.source, issue.line))
-        self.statusBar().showMessage("Validation: {} issue(s)".format(len(result.issues)))
+        count = len(result.issues)
+        self.problems_toggle.setText("Problems — {} issue(s)".format(count))
+        self.problems_toggle.setChecked(bool(count))
+        self.statusBar().showMessage("Validation: {} issue(s)".format(count))
 
     def form(self, title, fields):
         dialog = QtWidgets.QDialog(self)
