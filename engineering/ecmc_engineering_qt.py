@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qt project workspace, sharing the existing startup parser and validator."""
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -772,12 +773,29 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             return
         self.online_prefix, self.online_host = prefix_text, host_text
         try:
-            from ecmc_ioc_navigator import IocNavigator
-            navigator = IocNavigator(prefix=prefix_text, ssh_host=host_text, demo=use_demo)
+            self.open_ioc_workspace(prefix_text, host_text, demo=use_demo)
         except Exception as exc:
             self.error(exc)
-            return
-        self.tabs.setCurrentIndex(self.tabs.addTab(navigator, "Demo IOC" if use_demo else prefix_text))
+
+    def open_ioc_workspace(self, prefix, host="", demo=False):
+        """Reuse an existing live tab only for the exact connection/session."""
+        from ecmc_ioc_navigator import IocNavigator
+        prefix = prefix.strip().rstrip(":")
+        host = host.strip()
+        if not prefix:
+            raise ValueError("IOC prefix is required")
+        mode = "DEMO" if demo else "SIMULATION" if os.environ.get("ECMC_ONLINE_SESSION") == "simulation" else "EPICS"
+        key = (prefix, host, mode)
+        for index in range(1, self.tabs.count()):
+            widget = self.tabs.widget(index)
+            if getattr(widget, "_engineering_connection_key", None) == key and not getattr(widget, "_closing", False):
+                self.tabs.setCurrentIndex(index)
+                return widget
+        navigator = IocNavigator(prefix=prefix, ssh_host=host, demo=bool(demo))
+        navigator._engineering_connection_key = key
+        title = "Demo IOC" if demo else ("Simulation: " + prefix if mode == "SIMULATION" else prefix)
+        self.tabs.setCurrentIndex(self.tabs.addTab(navigator, title))
+        return navigator
 
     def closeEvent(self, event):
         if self.confirm_switch():
