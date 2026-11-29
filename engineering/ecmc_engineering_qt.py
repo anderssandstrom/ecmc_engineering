@@ -88,6 +88,10 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         project = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(project)
         self.tabs.addTab(project, "Project")
+        self.session_label = QtWidgets.QLabel("OFFLINE — project editor")
+        self.session_label.setTextFormat(QtCore.Qt.PlainText)
+        self.statusBar().addPermanentWidget(self.session_label)
+        self.tabs.currentChanged.connect(self.update_session_label)
         toolbar = QtWidgets.QHBoxLayout()
         new_button = QtWidgets.QToolButton()
         new_button.setText("New IOC Project…")
@@ -201,7 +205,9 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         split.addWidget(self.source_tabs)
         self.properties = QtWidgets.QTabWidget()
         self.details = QtWidgets.QTreeWidget()
-        self.details.setHeaderLabels(["Field", "Value"])
+        self.details.setHeaderLabels(["Field", "Configured / resolved value"])
+        self.details.setAlternatingRowColors(True)
+        self.details.setUniformRowHeights(True)
         self.details.setColumnWidth(0, 140)
         self.details.itemDoubleClicked.connect(lambda *_: self.edit_object())
         self.properties.addTab(self.details, "Values")
@@ -529,13 +535,23 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             values = self.object_values(obj)
         except (ValueError, OSError):
             values = {}
-        for label, pairs in [("Command values", values.items()), ("Resolved", obj.details), ("Linked file macros", obj.linked_file_details)]:
+        resolved = dict(obj.details)
+        primary = [(key, str(value)) for key, value in values.items()]
+        changed = [(key, value) for key, value in resolved.items()
+                   if key not in values or str(values[key]) != str(value)]
+        location = [("Source", "{}:{}".format(obj.source.name, obj.line))]
+        if obj.linked_file:
+            location.append(("Linked file", str(obj.linked_file)))
+        for label, pairs in [("Configuration", primary), ("Resolved / derived", changed),
+                             ("Linked file macros", list(obj.linked_file_details)), ("Location", location)]:
+            if not pairs:
+                continue
             group = QtWidgets.QTreeWidgetItem(self.details, [label])
             group.setFirstColumnSpanned(True)
             for key, value in pairs:
                 row = QtWidgets.QTreeWidgetItem(group, [str(key), str(value)])
                 row.setToolTip(1, str(value))
-            group.setExpanded(True)
+            group.setExpanded(label in ("Configuration", "Resolved / derived"))
         from .ecmc_project_commands import OBJECT_TYPES
         script = OBJECT_TYPES.get(obj.kind, ("", "", ""))[1]
         if obj.kind == "require" and values.get("MODULE") == "ecmccfg":
@@ -1165,6 +1181,23 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         layout.addWidget(close)
         dialog.exec()
         dialog.deleteLater()
+
+    def update_session_label(self, *_):
+        widget = self.tabs.currentWidget()
+        key = getattr(widget, "_engineering_connection_key", None)
+        if key:
+            prefix, host, mode = key
+            label = {"DEMO": "DEMO — synthetic data", "SIMULATION": "SIMULATION — IOC",
+                     "EPICS": "LIVE EPICS — target"}.get(mode, mode)
+            self.session_label.setText(label + ": " + prefix)
+            self.session_label.setToolTip("Configured connection target; not proof of connectivity." +
+                                          (" SSH host: " + host if host else ""))
+        elif widget is not None and widget is self.simulation_console:
+            self.session_label.setText("SIMULATION — console")
+            self.session_label.setToolTip("Simulation process; see console for running status.")
+        else:
+            self.session_label.setText("OFFLINE — project editor")
+            self.session_label.setToolTip("Editing project sources; no live parameter writes here.")
 
     def open_ioc_workspace(self, prefix, host="", demo=False):
         """Reuse an existing live tab only for the exact connection/session."""
