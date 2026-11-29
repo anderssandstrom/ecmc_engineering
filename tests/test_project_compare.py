@@ -83,5 +83,38 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual([r.status for r in rows], ["Ambiguous startup scope"] * 2)
 
 
+
+    def test_axis_comparison_macros_and_missing_readbacks(self):
+        from engineering.ecmc_project_compare import compare_axis_parameters
+        rows = compare_axis_parameters(
+            "trajectory:\n  velocity: ${VEL} # retained\n  acceleration: 3\n  jerk: ${UNKNOWN}\n  deceleration: 4\n",
+            {"VEL": "2.0"},
+            {"raw_values": {"trajectory.velocity": "2", "trajectory.acceleration": "5"}},
+            Path("axis.yaml"))
+        self.assertEqual([r.status for r in rows],
+                         ["Match", "Difference", "Unresolved / unsupported value", "Readback unavailable"])
+        self.assertIn("${VEL}", rows[0].configured)
+        self.assertEqual(rows[0].line, 2)
+        self.assertEqual(rows[0].source, Path("axis.yaml"))
+
+    def test_axis_comparison_units_and_quantization(self):
+        from engineering.ecmc_project_compare import compare_axis_parameters
+        rows = compare_axis_parameters(
+            "controller:\n  Kp: 2\n  TiMs: 10\nmonitoring:\n  lag:\n    timeMs: 3\n",
+            {}, {"raw_values": {"controller.Kp": "2", "controller.Ki": "0.4",
+                                "monitoring.lag.time": "2"}, "conversion": {"rate": 500}})
+        self.assertEqual([r.status for r in rows], ["Match"] * 3)
+        self.assertEqual(rows[-1].discovered, "4")
+
+    def test_axis_comparison_ambiguity_and_conversion_failure(self):
+        from engineering.ecmc_project_compare import compare_axis_parameters
+        rows = compare_axis_parameters(
+            "controller:\n  Kp: 1\n  Ki: 0.1\n  TiMs: 10\nmonitoring:\n  lag:\n    timeMs: 4\n",
+            {}, {"raw_values": {"controller.Kp": "1", "controller.Ki": "0.1",
+                                "monitoring.lag.time": "2"}})
+        self.assertEqual([r.status for r in rows],
+                         ["Match", "Ambiguous parameter", "Ambiguous parameter", "Conversion unavailable"])
+
+
 if __name__ == "__main__":
     unittest.main()
