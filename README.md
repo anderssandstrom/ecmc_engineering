@@ -110,6 +110,25 @@ Start the Qt Studio after installing the applicable dependencies:
 bash start_engineering_qt.sh
 ```
 
+## Installation diagnostics
+
+Run the read-only environment check using the same Python as Studio:
+
+```sh
+.venv/bin/python engineering_doctor.py
+.venv/bin/python engineering_doctor.py --simulation
+.venv/bin/python engineering_doctor.py --json
+```
+
+The simulation option checks whether localhost CA port 5064 is currently
+available and whether Podman is installed. It does not start a container,
+connect to an IOC, install packages, or modify the checkout. Port availability
+is a snapshot, not a reservation; Podman can still report a later conflict.
+A different submodule revision is reported rather than silently overwritten.
+
+See [release and distribution plan](docs/release-plan.md) for the supported
+installation and release workflow.
+
 ## Run the simulation checks
 
 From the engineering checkout:
