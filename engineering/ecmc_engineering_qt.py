@@ -189,7 +189,16 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.editor.setEnabled(False)
         self.editor.viewport().installEventFilter(self)
         self.editor.textChanged.connect(self.edit_changed)
-        split.addWidget(self.editor)
+        self.source_tabs = QtWidgets.QTabWidget()
+        self.source_tabs.addTab(self.editor, "Raw source")
+        self.parameter_tree = QtWidgets.QTreeWidget()
+        self.parameter_tree.setHeaderLabels(["Parameter", "YAML value"])
+        self.parameter_tree.setColumnWidth(0, 230)
+        self.parameter_tree.itemChanged.connect(self.edit_yaml_parameter)
+        self.source_tabs.addTab(self.parameter_tree, "Parameters")
+        self.source_tabs.setTabEnabled(1, False)
+        self.source_tabs.currentChanged.connect(self.refresh_yaml_parameters)
+        split.addWidget(self.source_tabs)
         self.properties = QtWidgets.QTabWidget()
         self.details = QtWidgets.QTreeWidget()
         self.details.setHeaderLabels(["Field", "Value"])
@@ -363,6 +372,67 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.problems_toggle.setText("Problems — validation outdated")
             self.problems_toggle.setChecked(False)
             self.rebuild_timer.start()
+            if self.source_tabs.currentIndex() == 1:
+                self.refresh_yaml_parameters()
+
+    def refresh_yaml_parameters(self, *_):
+        from .ecmc_structured_yaml import scalar_rows
+        self.parameter_tree.blockSignals(True)
+        try:
+            self.parameter_tree.clear()
+            enabled = bool(self.current and self.current.suffix.lower() in (".yaml", ".yml"))
+            self.source_tabs.setTabEnabled(1, enabled)
+            if not enabled or self.source_tabs.currentIndex() != 1:
+                return
+            groups = {}
+            for row in scalar_rows(self.editor.toPlainText()):
+                parts = row.path.split(".")
+                parent = self.parameter_tree
+                for i, part in enumerate(parts[:-1]):
+                    key = tuple(parts[:i+1])
+                    if key not in groups:
+                        groups[key] = QtWidgets.QTreeWidgetItem(parent, [part])
+                        groups[key].setFirstColumnSpanned(True)
+                    parent = groups[key]
+                item = QtWidgets.QTreeWidgetItem(parent, [parts[-1], row.value])
+                item.setData(0, QtCore.Qt.UserRole, row.line)
+                item.setToolTip(0, row.path + " — line " + str(row.line))
+                item.setToolTip(1, row.value)
+                item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
+            self.parameter_tree.expandToDepth(0)
+        finally:
+            self.parameter_tree.blockSignals(False)
+
+    def edit_yaml_parameter(self, item, column):
+        from .ecmc_structured_yaml import scalar_rows, replace_scalar
+        line = item.data(0, QtCore.Qt.UserRole)
+        if line is None or not self.current:
+            return
+        if column != 1:
+            self.refresh_yaml_parameters()
+            return
+        text = self.editor.toPlainText()
+        row = next((r for r in scalar_rows(text) if r.line == line), None)
+        if row is None:
+            self.refresh_yaml_parameters()
+            return
+        try:
+            updated = replace_scalar(text, row, item.text(1))
+        except ValueError as exc:
+            self.error(exc)
+            self.refresh_yaml_parameters()
+            return
+        if updated == text:
+            return
+        # Use the raw document's undo stack, changing only the scalar span.
+        block = self.editor.document().findBlockByNumber(line - 1)
+        cursor = QtGui.QTextCursor(block)
+        original = block.text()
+        start = len(original[:row.start].encode("utf-16-le")) // 2
+        end = len(original[:row.end].encode("utf-16-le")) // 2
+        cursor.setPosition(block.position() + start)
+        cursor.setPosition(block.position() + end, QtGui.QTextCursor.KeepAnchor)
+        cursor.insertText(item.text(1).strip())
 
     def show_file(self, path, line=1):
         path = Path(path).resolve()
@@ -378,6 +448,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.editor.blockSignals(False)
         self.current = path
         self.editor.setEnabled(True)
+        self.refresh_yaml_parameters()
         self.path_label.setText(str(path) + (" • unsaved" if self.buffers[path] != self.saved[path] else ""))
         block = self.editor.document().findBlockByNumber(max(0, line - 1))
         if block.isValid():
