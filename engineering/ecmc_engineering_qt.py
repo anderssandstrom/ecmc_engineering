@@ -149,6 +149,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                 ("motion", "Motion", lambda: self.open_object_online("motion")),
                 ("controller", "Tuning", lambda: self.open_object_online("controller")),
                 ("compare", "Compare YAML", self.compare_axis_online),
+                ("commission", "Commission…", self.commission_axis),
                 ("entries", "Entries", self.browse_slave_entries),
                 ("sdo", "SDO", lambda: self.open_object_online("sdo"))):
             button = QtWidgets.QPushButton(label)
@@ -510,7 +511,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             if obj.linked_file:
                 keys.add("file")
             if obj.kind in ("axis", "configured_axis"):
-                keys.update(("axis", "motion", "controller"))
+                keys.update(("axis", "motion", "controller", "commission"))
                 if obj.linked_file and obj.linked_file.suffix.lower() in (".yaml", ".yml"):
                     keys.add("compare")
             elif obj.kind == "slave":
@@ -518,6 +519,41 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.selection_label.setText(obj.title if obj else "Select a project object")
         for key, button in self.selection_actions.items():
             button.setVisible(key in keys)
+
+    def commission_axis(self):
+        """Non-modal checklist; existing tools retain their normal write controls."""
+        self.ensure_fresh_objects()
+        obj = self.object_for_item()
+        if not obj or obj.kind not in ("axis", "configured_axis"):
+            return
+        axis_id = str(dict(obj.details).get("AXIS_ID", ""))
+        values = self.form("Commission axis — confirm target", [
+            ("IOC prefix", QtWidgets.QLineEdit(self.project_online_prefix())),
+            ("Axis ID", QtWidgets.QLineEdit(axis_id))])
+        if values is None:
+            return
+        prefix, axis_id = values[0].strip().rstrip(":"), values[1].strip()
+        if not prefix or not axis_id.isascii() or not axis_id.isdecimal():
+            self.error("Enter an IOC prefix and numeric axis ID.")
+            return
+        axis_id = str(int(axis_id))
+        host = self.project_online_host()
+        from .ecmc_commissioning_qt import CommissioningPanel
+        def launch(tool):
+            if tool == "validate":
+                self.tabs.setCurrentIndex(0)
+                self.validate()
+                return
+            try:
+                nav = self.open_ioc_workspace(prefix, host)
+                if tool != "hardware":
+                    action = {"config": "_open_axis_config", "motion": "_open_motion",
+                              "tune": "_open_controller", "measure": "_open_iso230"}[tool]
+                    getattr(nav, action)({"id": axis_id}, prefix=prefix)
+            except Exception as exc:
+                self.error(exc)
+        panel = CommissioningPanel(prefix, axis_id, obj.title, launch)
+        self.tabs.setCurrentIndex(self.tabs.addTab(panel, "Commission: " + prefix + ":" + axis_id))
 
     def toggle_problems(self, expanded):
         self.problems.setVisible(expanded)
