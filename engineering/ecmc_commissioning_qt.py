@@ -11,7 +11,7 @@ STEPS = (
 
 
 class CommissioningPanel(QtWidgets.QWidget):
-    def __init__(self, prefix, axis_id, title, launch, parent=None):
+    def __init__(self, prefix, axis_id, title, launch, parent=None, diagnostics=None):
         super().__init__(parent)
         self.prefix, self.axis_id = prefix, axis_id
         layout = QtWidgets.QVBoxLayout(self)
@@ -42,6 +42,17 @@ class CommissioningPanel(QtWidgets.QWidget):
             self.checks.append(check)
             check.toggled.connect(self.update_progress)
             layout.addWidget(group)
+        if diagnostics:
+            refresh = QtWidgets.QPushButton("Review cached IOC diagnostics")
+            output = QtWidgets.QPlainTextEdit()
+            output.setReadOnly(True)
+            output.setMaximumHeight(160)
+            output.setPlainText("Open IOC Navigator, inspect the relevant rows, then return here to review cached observations.")
+            def review():
+                output.setPlainText("\n".join(diagnostics()))
+            refresh.clicked.connect(review)
+            layout.addWidget(refresh)
+            layout.addWidget(output)
         layout.addStretch()
         self.update_progress()
 
