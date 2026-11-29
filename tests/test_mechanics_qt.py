@@ -19,8 +19,12 @@ class MechanicsStudioTests(unittest.TestCase):
         d.plant_source.setCurrentIndex(d.plant_source.findData("mechanical"))
         self.assertTrue(d.uses_mechanical_plant())
         self.assertFalse(d.uses_generic_plant())
-        self.assertFalse(d.local_sources.isEnabled())
+        self.assertTrue(d.local_sources.isEnabled())
         self.assertFalse(d.local_sources.isChecked())
+        d.local_sources.setChecked(True)
+        d.plant_source.setCurrentIndex(d.plant_source.findData('generic'))
+        d.plant_source.setCurrentIndex(d.plant_source.findData('mechanical'))
+        self.assertTrue(d.local_sources.isChecked())
         d.close()
 
     def test_explicit_check_then_start(self):
