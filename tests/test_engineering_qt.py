@@ -564,6 +564,35 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
             w.open_object_online('motion')
             self.assertEqual(create.call_args.kwargs['ssh_host'], 'c6025a-08')
 
+    def test_project_prefix_shared_by_workspace_and_axis_launch(self):
+        w = self.window
+        parameters = self.prepare_host_project()
+        self.assertEqual(w.project_online_prefix(), "HOST-TEST")
+        w.online_prefix = "OLD:IOC"
+        w.buffers[parameters] = 'ioc_name: "NEW:IOC" # edited\nioc_host: controller\n'
+        self.assertEqual(w.project_online_prefix(), "NEW:IOC")
+        navigator = QtWidgets.QWidget()
+        def workspace_form(title, fields):
+            self.assertEqual(fields[0][1].text(), "NEW:IOC")
+            self.assertEqual(fields[1][1].text(), "controller")
+            return ["NEW:IOC", "controller", True]
+        with patch.object(w, "form", side_effect=workspace_form), patch("ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_online()
+            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller", demo=True)
+        self.select("axis")
+        navigator = QtWidgets.QWidget()
+        navigator._open_motion = Mock()
+        def axis_form(title, fields):
+            self.assertEqual(fields[0][1].text(), "NEW:IOC")
+            return [fields[0][1].text(), "1"]
+        with patch.object(w, "form", side_effect=axis_form), patch("ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_object_online("motion")
+            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller")
+            navigator._open_motion.assert_called_once_with({"id": "1"})
+        w.load_project(self.path, confirm=False)
+        self.assertEqual(w.project_online_prefix(), "IOC:ECMC")
+        self.assertEqual(w.project_online_host(), "")
+
     def test_blank_or_missing_host_falls_back_and_project_switch_resets(self):
         w = self.window
         parameters = self.prepare_host_project()
