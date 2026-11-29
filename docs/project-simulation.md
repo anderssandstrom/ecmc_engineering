@@ -98,7 +98,7 @@ allowed. The helper requires a native writable feedback record and separate
 readback; command fields, output fields and `-Set` aliases are rejected. Native
 record widths are validated by ecmccfg's scalar field adapter, including exact
 64-bit integer handling. Unsupported or missing fields fail without fallback.
-No EL7062_OPT profile work is included; that roadmap item remains deferred.
+Existing EL7062_OPT functional simulation remains available; investigation of the earlier reported issue is deferred.
 
 The helper runs outside the UI and IOC real-time thread with localhost-only CA,
 automatic address discovery disabled and inherited CA name servers removed.
@@ -134,8 +134,9 @@ acceptance remains a separate explicit operation using a suitable prebuilt image
 
 Start Simulation now shows an offline coverage table for the parsed project's
 slave declarations. It distinguishes functional drive models, manual scalar I/O,
-passive topology, unknown hardware, unsupported drive modes, and deferred
-EL7062_OPT. Unknown/deferred/unsupported rows require explicit review before
+passive topology, unknown hardware and unsupported drive modes. EL7062 and
+EL7062_OPT are classified as functional CSV/CSP models subject to native
+record validation. Unknown/unsupported rows require explicit review before
 Start becomes available. Macros that cannot be resolved remain unknown. The
 report does not execute project code, connect to CA, infer physical mechanics, or
 certify a particular image's records. Project plants require their own validation;
@@ -166,7 +167,7 @@ Unknown schema keys/versions, duplicate JSON keys, invalid types and unsupported
 suite names are rejected before controls change. Case names are validated by the
 existing fixture runners. The two example recipes under `examples/scenarios/`
 reuse existing motion/PLC and slit homing/interlock/kinematics coverage; they do
-not add EL7062_OPT support or claim full mechanical model fidelity.
+not change existing EL7062_OPT support or claim full mechanical model fidelity.
 
 Remaining roadmap work includes broader verified hardware profiles, automatic
 scaling from configuration, and general inertia/friction mechanics. Existing
@@ -178,5 +179,6 @@ are not equivalent to a general physical plant model.
 See [Phase 4 mechanical model implementation plan](mechanical-model-plan.md)
 for the proposed units, numerical algorithms, configuration examples, delivery
 steps and regression gates. The proposed mechanics schema is not implemented
-and is not accepted by the existing generic settings selector. EL7062_OPT remains
-deferred; runtime verification uses prebuilt IOC images without a local ECMC build.
+and is not accepted by the existing generic settings selector. Existing EL7062_OPT
+functional simulation remains available; mechanical runtime verification uses
+prebuilt IOC images without a local ECMC build.

@@ -7,8 +7,6 @@ DIGITAL = {'EL1004', 'EL1008', 'EL1808', 'EL1809', 'EL2004', 'EL2008', 'EL2808'}
 def coverage(hardware):
     if not hardware or '$' in hardware or hardware.startswith('<'):
         return 'Unknown', 'Resolve the hardware macro before evaluating model coverage.'
-    if hardware == 'EL7062_OPT' or hardware.startswith('EL7062_OPT_'):
-        return 'Deferred', 'EL7062_OPT remains deferred; use a separately validated project plant.'
     if hardware in DIGITAL:
         return 'Manual', 'Native digital I/O only; no automatic loopback or physical coupling.'
     if re.fullmatch(r'EL(?:5021|5042|5101|5102)(?:[-_].*)?', hardware):

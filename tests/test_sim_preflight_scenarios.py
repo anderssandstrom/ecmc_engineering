@@ -18,7 +18,9 @@ class PhaseFourTests(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
     def test_conservative_coverage(self):
-        for hw, expected in [('EL7062_OPT', 'Deferred'), ('EL7062_CST', 'Unsupported'),
+        for hw, expected in [('EL7062_OPT', 'Functional'), ('EL7062', 'Functional'),
+                             ('MO7062-0100_OPT', 'Functional'), ('EL7062_CST_OPT', 'Unsupported'),
+                             ('EL7062_CST', 'Unsupported'),
                              ('EL7062_CSP', 'Functional'), ('EL7047_CSP', 'Unknown'),
                              ('EL7041', 'Functional'), ('EL1008', 'Manual'),
                              ('EL5101-0011', 'Manual'), ('${HW}', 'Unknown'),
@@ -35,7 +37,7 @@ class PhaseFourTests(unittest.TestCase):
         self.assertEqual(rows[1][2], 'Unknown')
 
     def test_preflight_review_and_prebuilt_default(self):
-        dialog = SimulationOptionsDialog(compatibility=[('2', 'EL7062_OPT', 'Deferred', 'Review')])
+        dialog = SimulationOptionsDialog(compatibility=[('2', 'CUSTOM', 'Unknown', 'Review')])
         self.assertFalse(dialog.local_sources.isChecked())
         buttons = dialog.findChild(QtWidgets.QDialogButtonBox)
         self.assertFalse(buttons.button(QtWidgets.QDialogButtonBox.Ok).isEnabled())

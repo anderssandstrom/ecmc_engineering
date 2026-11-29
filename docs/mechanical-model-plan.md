@@ -15,8 +15,9 @@ planning commit.
 - Use existing prebuilt IOC images. Never invoke a local ECMC build or add a
   fallback build when an image or native record is incompatible.
 - Keep ideal tracking as the default. Mechanics requires explicit operator opt-in.
-- Keep **EL7062_OPT deferred**, including its option-driven variants. Generic
-  family matching must not accidentally enable it.
+- Preserve existing EL7062 and EL7062_OPT functional simulation. For mechanics,
+  require compatible native CSV/CSP records and configured channels; do not
+  infer CST/DMC support or claim unverified runtime coverage.
 - Do not claim elastic shafts, contact impacts, multiple inertial bodies,
   resonance, physical EtherCAT timing or hardware-grade safety fidelity.
 
@@ -202,8 +203,8 @@ Omitting the entire mechanics configuration retains legacy ideal behavior.
 ```
 
 The descriptor above is a proposed adapter target, not a claim that this feature
-already supports EL7062_CSP. It is deliberately distinct from deferred
-EL7062_OPT. A target must match the selected image's supported native records.
+already supports every EL7062_CSP or EL7062_OPT configuration. A target must
+match the selected image's supported native records.
 The 1 ms step is a test configuration, not a promised host scheduling rate.
 
 ### Linear axis: CSV response and encoder noise
@@ -284,7 +285,7 @@ reject the combination; do not rebuild ECMC to work around it.
 | 1. Schema and state | `ecmccfg/tools/simulation/mechanics/config.py`, `state.py`; unit/initial-state validation; schema/reference examples | Valid fixtures parse; invalid fixtures fail with field paths before CA import; legacy behavior untouched |
 | 2. Pure mechanics | `dynamics.py`, `transmission.py`, `sensor.py`; friction transitions and deterministic streams | Analytic, energy, backlash and noise tests pass without IOC or network |
 | 3. Fixed-step runner | `runner.py`; bounded queues, virtual clock, stale/limit states and trace format | Fake-clock overload tests prove bounded work; replay independent of UI cadence |
-| 4. Native adapters | Extend existing DS402/EL7041 adapters with explicit opt-in and exclusive feedback ownership | Prebuilt-image capability checks, units, disabled/quick-stop transitions and unsupported-target rejection pass; EL7062_OPT rejected |
+| 4. Native adapters | Extend existing DS402/EL7041 adapters with explicit opt-in and exclusive feedback ownership | Prebuilt-image capability checks, units, disabled/quick-stop transitions and unsupported-target rejection pass; option-driven 7062 records checked |
 | 5. Studio integration | Extend `engineering/ecmc_sim_preflight.py`, simulation metadata/options and scenario selection | Prepare/Start/Run/Reset stay explicit; loading writes nothing; clear state/limitations shown |
 | 6. Regression evidence | Pure tests in `ecmccfg/tests/simulation/`; dedicated integration fixtures and reporting; update engineering pins | Offline CI green; prebuilt integration report records exact versions/digests, timing and numerical results |
 
@@ -314,7 +315,7 @@ into brittle CI wall-time assertions.
 | Conversion | Check motor/output gearing, encoder location, ties-to-even, negative positions, signed/unsigned limits, counter rollover and ambiguous half-range command rejection. |
 | Lifecycle | Load causes zero CA calls; Prepare is read-only; Start does not enable/move axes; cancellation prevents future events; Reset cannot enable/reset hardware. |
 | Failure handling | Fake disconnect, slow CA and backlog beyond catch-up limit: bounded calls/steps, terminal stale state, no auto-retry/restore, visible reason and one bounded fault-status attempt. |
-| Deferred target | Reject EL7062_OPT and its option-driven variants even if broad DS402 matching would otherwise accept them. |
+| Option-driven target | Preserve EL7062_OPT CSV/CSP support; reject unsupported modes and incompatible native records. |
 | Legacy preservation | With mechanics absent, existing motion, slit, fault-helper and Studio tests preserve their existing results and model defaults. |
 
 For prebuilt IOC integration add dedicated cases for effort-limited tracking,
@@ -355,5 +356,5 @@ tolerances and observed errors. Record host CPU/wall timing separately. A passin
 functional test does not certify real-time performance or physical fidelity.
 
 Release requires green offline CI and explicit prebuilt-image integration
-evidence for the supported adapters. Broader profiles and EL7062_OPT cannot be
+evidence for the supported adapters. Broader profiles and untested EL7062_OPT configurations cannot be
 inferred from those results.
