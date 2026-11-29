@@ -91,6 +91,11 @@ class ObjectWorkflowTests(unittest.TestCase):
         cls.window = EngineeringWindow()
 
     def setUp(self):
+        while self.window.tabs.count() > 1:
+            widget = self.window.tabs.widget(1)
+            self.window.tabs.removeTab(1)
+            widget.close()
+            widget.deleteLater()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = (Path(self.temp.name) / "startup.cmd").resolve()
@@ -383,7 +388,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         navigator._open_motion = Mock()
         with patch.object(w, 'form', return_value=['IOC:TEST', '7']), patch('ecmc_ioc_navigator.IocNavigator', return_value=navigator) as create:
             w.open_object_online('motion')
-            create.assert_called_once_with(prefix='IOC:TEST', ssh_host=w.online_host)
+            create.assert_called_once_with(prefix='IOC:TEST', ssh_host=w.online_host, demo=False)
             navigator._open_motion.assert_called_once_with({'id': '7'})
         self.assertIs(w.tabs.currentWidget(), navigator)
 
@@ -587,11 +592,54 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
             return [fields[0][1].text(), "1"]
         with patch.object(w, "form", side_effect=axis_form), patch("ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
             w.open_object_online("motion")
-            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller")
+            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller", demo=False)
             navigator._open_motion.assert_called_once_with({"id": "1"})
         w.load_project(self.path, confirm=False)
         self.assertEqual(w.project_online_prefix(), "IOC:ECMC")
         self.assertEqual(w.project_online_host(), "")
+
+    def test_workspace_reuse_and_session_isolation(self):
+        w = self.window
+        count = w.tabs.count()
+        with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": ""}), patch(
+                "ecmc_ioc_navigator.IocNavigator",
+                side_effect=lambda **kw: QtWidgets.QWidget()) as create:
+            live = w.open_ioc_workspace("IOC:REUSE", "host")
+            self.assertIs(w.open_ioc_workspace(" IOC:REUSE: ", " host "), live)
+            self.assertIs(w.tabs.currentWidget(), live)
+            other_host = w.open_ioc_workspace("IOC:REUSE", "other")
+            other_ioc = w.open_ioc_workspace("IOC:OTHER", "host")
+            demo = w.open_ioc_workspace("IOC:REUSE", "host", demo=True)
+            with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": "simulation"}):
+                sim = w.open_ioc_workspace("IOC:REUSE", "host")
+                self.assertIs(w.open_ioc_workspace("IOC:REUSE", "host"), sim)
+                self.assertIs(w.open_ioc_workspace("IOC:REUSE", "host", demo=True), demo)
+            self.assertEqual(len({id(x) for x in (live, other_host, other_ioc, demo, sim)}), 5)
+            self.assertEqual(create.call_count, 5)
+            self.assertEqual(w.tabs.count(), count + 5)
+            live._closing = True
+            self.assertIsNot(w.open_ioc_workspace("IOC:REUSE", "host"), live)
+            self.assertEqual(create.call_count, 6)
+
+    def test_object_tools_reuse_existing_workspace(self):
+        w = self.window
+        self.select("axis")
+        navigator = QtWidgets.QWidget()
+        navigator._open_motion = Mock()
+        navigator._open_axis_config = Mock()
+        with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": ""}), patch(
+                "ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_ioc_workspace("IOC:REUSE", "")
+            count = w.tabs.count()
+            with patch.object(w, "form", return_value=["IOC:REUSE", "1"]):
+                w.open_object_online("motion")
+            with patch.object(w, "form", return_value=["IOC:REUSE", "7"]):
+                w.open_object_online("axis")
+            create.assert_called_once_with(prefix="IOC:REUSE", ssh_host="", demo=False)
+            navigator._open_motion.assert_called_once_with({"id": "1"})
+            navigator._open_axis_config.assert_called_once_with({"id": "7"})
+            self.assertEqual(w.tabs.count(), count)
+            self.assertIs(w.tabs.currentWidget(), navigator)
 
     def test_blank_or_missing_host_falls_back_and_project_switch_resets(self):
         w = self.window
