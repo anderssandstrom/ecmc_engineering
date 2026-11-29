@@ -1,5 +1,6 @@
 """Guided commissioning: navigation and manual review, never automatic motion."""
 from qt_compat import QtCore, QtWidgets
+from .ecmc_commissioning_report import render_report
 
 STEPS = (
     ("Configuration", "Validate project; review scaling, limits and axis parameters.", "config", "Axis Config"),
@@ -14,6 +15,8 @@ class CommissioningPanel(QtWidgets.QWidget):
     def __init__(self, prefix, axis_id, title, launch, parent=None, diagnostics=None):
         super().__init__(parent)
         self.prefix, self.axis_id = prefix, axis_id
+        self.axis_title = title
+        self.observations = []
         layout = QtWidgets.QVBoxLayout(self)
         header = QtWidgets.QLabel(f"Commissioning: {title} — {prefix}, axis {axis_id}")
         header.setTextFormat(QtCore.Qt.PlainText)
@@ -73,12 +76,34 @@ class CommissioningPanel(QtWidgets.QWidget):
             output.setMaximumHeight(160)
             output.setPlainText("Open IOC Navigator, inspect the relevant rows, then return here to review cached observations.")
             def review():
-                output.setPlainText("\n".join(diagnostics()))
+                self.observations = list(diagnostics())
+                output.setPlainText("\n".join(self.observations))
             refresh.clicked.connect(review)
             layout.addWidget(refresh)
             layout.addWidget(output)
+        self.notes = QtWidgets.QPlainTextEdit()
+        self.notes.setPlaceholderText("Record baseline gains, measurement results, report references and outstanding issues…")
+        self.notes.setMaximumHeight(100)
+        layout.addWidget(self.notes)
+        report = QtWidgets.QPushButton("Export commissioning summary…")
+        report.clicked.connect(self.export_report)
+        layout.addWidget(report)
         layout.addStretch()
         self.update_progress()
+
+    def export_report(self):
+        from pathlib import Path
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Export commissioning summary", "commissioning.md", "Markdown (*.md)")
+        if not path:
+            return
+        try:
+            Path(path).write_text(render_report(
+                self.prefix, self.axis_id, self.axis_title,
+                [(step[0], check.isChecked()) for step, check in zip(STEPS, self.checks)],
+                self.observations, self.notes.toPlainText()), encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Export failed", str(exc))
 
     def update_progress(self, *_):
         self.progress.setText(f"{sum(c.isChecked() for c in self.checks)} / {len(self.checks)} manually reviewed")
