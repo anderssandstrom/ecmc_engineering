@@ -240,6 +240,14 @@ class SimulationConsole(QtWidgets.QWidget):
         self.process.started.connect(self.started)
         self.process.finished.connect(self.finished)
         self.process.errorOccurred.connect(self.failed)
+        self.acceptance = None
+        checker = Path(self.working_directory) / "simulation" / "check.py"
+        if stop_with_interrupt and ioc_name and checker.is_file():
+            from .ecmc_project_acceptance_qt import AcceptancePanel
+            self.acceptance = AcceptancePanel(checker, ioc_name,
+                                              lambda: self.is_running() and not self.stop_requested)
+            self.console_tabs.addTab(self.acceptance, "Acceptance checks")
+            self.console_tabs.tabBar().show()
         self.set_controls(False)
 
     def is_running(self):
@@ -250,6 +258,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.send_button.setEnabled(running and not self.stop_requested)
         self.stop_button.setEnabled(running and not self.stop_requested)
         self.online_button.setEnabled(running and not self.stop_requested)
+        if self.acceptance is not None:
+            self.acceptance.refresh_controls()
 
     def open_online_tools(self):
         launcher = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool" / "start_ioc.sh"
@@ -318,6 +328,8 @@ class SimulationConsole(QtWidgets.QWidget):
         if not self.is_running() or self.stop_requested:
             return
         self.stop_requested = True
+        if self.acceptance is not None:
+            self.acceptance.cancel()
         if self.process.state() == QtCore.QProcess.Running and self.stop_with_interrupt:
             try:
                 os.kill(self.process.processId(), signal.SIGINT)
@@ -331,6 +343,8 @@ class SimulationConsole(QtWidgets.QWidget):
 
     def finished(self, code, exit_status):
         self.read_output()
+        if self.acceptance is not None:
+            self.acceptance.cancel()
         self.append_process_output(self.decoder.decode(b"", final=True), final=True)
         self.set_controls(False)
         if self.terminal is not None:
