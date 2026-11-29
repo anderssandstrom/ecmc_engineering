@@ -127,6 +127,7 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
 
 def simulation_online_environment():
     environment = QtCore.QProcessEnvironment.systemEnvironment()
+    environment.insert("ECMC_ONLINE_SESSION", "simulation")
     environment.insert("EPICS_CA_AUTO_ADDR_LIST", "NO")
     environment.insert("EPICS_CA_ADDR_LIST", "127.0.0.1")
     environment.insert("EPICS_CA_SERVER_PORT", "5064")
