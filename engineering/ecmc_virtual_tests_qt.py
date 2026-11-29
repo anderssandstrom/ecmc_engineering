@@ -40,8 +40,21 @@ class VirtualTestsPanel(QtWidgets.QWidget):
         self.slit_loop.addItems(["both", "open", "closed"])
         form.addRow("Slit loop", self.slit_loop)
         layout.addLayout(form)
+        recipes = QtWidgets.QHBoxLayout()
+        self.load_button = QtWidgets.QPushButton("Load scenario…")
+        self.save_button = QtWidgets.QPushButton("Save scenario…")
+        self.load_button.clicked.connect(self.load_recipe)
+        self.save_button.clicked.connect(self.save_recipe)
+        recipes.addWidget(self.load_button)
+        recipes.addWidget(self.save_button)
+        layout.addLayout(recipes)
         self.confirm = QtWidgets.QCheckBox("Local CA ports are reserved for these simulation fixtures")
         layout.addWidget(self.confirm)
+        for field in (self.image, self.motion_case, self.slit_case):
+            field.textChanged.connect(lambda *_: self.confirm.setChecked(False))
+        self.slit_loop.currentTextChanged.connect(lambda *_: self.confirm.setChecked(False))
+        for box in self.suites.values():
+            box.toggled.connect(lambda *_: self.confirm.setChecked(False))
         self.start_button = QtWidgets.QPushButton("Run selected tests")
         self.stop_button = QtWidgets.QPushButton("Stop tests")
         self.status = QtWidgets.QLabel("Idle")
@@ -65,13 +78,54 @@ class VirtualTestsPanel(QtWidgets.QWidget):
         self.stop_button.clicked.connect(self.stop)
         self.set_running(False)
 
+    def scenario(self):
+        return dict(version=1, image=self.image.text().strip(),
+                    suites=[name for name, box in self.suites.items() if box.isChecked()],
+                    motion_cases=[x.strip() for x in self.motion_case.text().split(",") if x.strip()],
+                    slit_cases=[x.strip() for x in self.slit_case.text().split(",") if x.strip()],
+                    slit_loop=self.slit_loop.currentText())
+
+    def apply_scenario(self, data):
+        from .ecmc_sim_scenarios import validate_scenario
+        if self.is_running():
+            raise ValueError("Stop tests before loading a scenario")
+        data = validate_scenario(data)  # Validate everything before changing controls.
+        self.image.setText(data["image"])
+        for name, box in self.suites.items():
+            box.setChecked(name in data["suites"])
+        self.motion_case.setText(", ".join(data["motion_cases"]))
+        self.slit_case.setText(", ".join(data["slit_cases"]))
+        self.slit_loop.setCurrentText(data["slit_loop"])
+        self.confirm.setChecked(False)
+        self.status.setText("Scenario loaded; review and explicitly run when ready")
+
+    def load_recipe(self):
+        from .ecmc_sim_scenarios import load_scenario
+        name, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Load regression scenario", "", "JSON (*.json)")
+        if name:
+            try:
+                self.apply_scenario(load_scenario(Path(name).read_text(encoding="utf-8")))
+            except (OSError, ValueError) as exc:
+                self.status.setText("Cannot load scenario: " + str(exc))
+
+    def save_recipe(self):
+        from .ecmc_sim_scenarios import dump_scenario
+        try:
+            text = dump_scenario(self.scenario())
+            name, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save regression scenario", "scenario.json", "JSON (*.json)")
+            if name:
+                Path(name).write_text(text, encoding="utf-8")
+                self.status.setText("Scenario saved")
+        except (OSError, ValueError) as exc:
+            self.status.setText("Cannot save scenario: " + str(exc))
+
     def is_running(self):
         return self.process.state() != QtCore.QProcess.NotRunning
 
     def set_running(self, running):
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
-        for widget in [self.image, self.confirm, self.motion_case, self.slit_case, self.slit_loop, *self.suites.values()]:
+        for widget in [self.load_button, self.save_button, self.image, self.confirm, self.motion_case, self.slit_case, self.slit_loop, *self.suites.values()]:
             widget.setEnabled(not running)
 
     def start(self):
@@ -100,6 +154,7 @@ class VirtualTestsPanel(QtWidgets.QWidget):
                         argv.extend((option, case.strip()))
         if "slit" in suites:
             argv.extend(("--slit-loop", self.slit_loop.currentText()))
+        self.confirm.setChecked(False)
         self.output.clear()
         self.status.setText("Running selected suites")
         self.set_running(True)

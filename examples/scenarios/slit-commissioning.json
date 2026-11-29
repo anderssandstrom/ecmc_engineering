@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "image": "localhost/ecmc-dev:local",
+  "suites": ["slit"],
+  "motion_cases": [],
+  "slit_cases": ["homing", "limits", "coupled_stop", "motion", "backlash", "noise"],
+  "slit_loop": "both"
+}

@@ -11,7 +11,7 @@ import sys
 from qt_compat import QtCore, QtGui, QtWidgets
 
 
-def simulation_command(startup, repository, image="ecmc-dev:local", hardware_sim=True, local_sources=True):
+def simulation_command(startup, repository, image="ecmc-dev:local", hardware_sim=True, local_sources=True, settings=None):
     startup = Path(startup).resolve()
     launcher = Path(repository).resolve() / "ecmc_podman" / "run-sim.sh"
     if not launcher.is_file():
@@ -20,10 +20,25 @@ def simulation_command(startup, repository, image="ecmc-dev:local", hardware_sim
         raise ValueError("The startup file must be saved before simulation.")
     if not image.strip():
         raise ValueError("Enter a simulation image.")
+    setting_args = []
+    if settings:
+        if not hardware_sim:
+            raise ValueError("Model settings require the generic hardware plant")
+        settings = Path(settings).resolve()
+        from .ecmc_plant_parameters import _load
+        try:
+            values = _load(settings.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise ValueError("Cannot read model settings: " + str(exc)) from exc
+        if not isinstance(values, dict) or any(
+                not re.fullmatch(r"ec[0-9]+\.s[0-9]+(?:\.ch0[12])?", key) or not isinstance(value, dict)
+                for key, value in values.items()):
+            raise ValueError("Model settings must map ecN.sM or ecN.sM.ch01/02 to setting objects")
+        setting_args = ["--sim-settings", str(settings)]
     return (["bash", str(launcher), "--image", image.strip(), "--container-name",
              "ecmc-engineering-simulation", "--ioc-name", "SIMIOC"]
             + (["--local-sources"] if local_sources else [])
-            + (["--hardware-sim"] if hardware_sim else []) + [str(startup)])
+            + (["--hardware-sim"] if hardware_sim else []) + setting_args + [str(startup)])
 
 
 def project_simulation_launcher(startup):
@@ -81,7 +96,7 @@ def project_plant_inventory(launcher):
 
 
 class SimulationOptionsDialog(QtWidgets.QDialog):
-    def __init__(self, parent=None, project_launcher=None, project_ioc_name=None):
+    def __init__(self, parent=None, project_launcher=None, project_ioc_name=None, compatibility=None):
         super().__init__(parent)
         self.has_project_launcher = project_launcher is not None
         self.setWindowTitle("Start simulation")
@@ -93,7 +108,7 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
         self.ioc_name_label = QtWidgets.QLabel(ioc_label)
         layout.addRow("IOC name", self.ioc_name_label)
         self.local_sources = QtWidgets.QCheckBox("Use local ecmc, ecmccfg and ecmccomp submodules")
-        self.local_sources.setChecked(True)
+        self.local_sources.setChecked(False)
         layout.addRow(self.local_sources)
         self.plant_source = QtWidgets.QComboBox()
         self.plant_source.addItem("No simulation plant", "none")
@@ -105,6 +120,23 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
             self.plant_source.setCurrentIndex(1)
         layout.addRow("Simulation plant", self.plant_source)
         self.plant_source.currentIndexChanged.connect(self.update_ioc_name)
+        self.model_settings = QtWidgets.QLineEdit()
+        self.model_settings.setPlaceholderText("Optional existing per-slave model JSON")
+        settings_row = QtWidgets.QHBoxLayout()
+        settings_row.addWidget(self.model_settings)
+        self.settings_browse = QtWidgets.QPushButton("Browse…")
+        settings_row.addWidget(self.settings_browse)
+        layout.addRow("Generic plant settings", settings_row)
+        def browse_settings():
+            name, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select model settings", "", "JSON (*.json)")
+            if name:
+                self.model_settings.setText(name)
+        self.settings_browse.clicked.connect(browse_settings)
+        def refresh_settings(*_):
+            self.model_settings.setEnabled(self.uses_generic_plant())
+            self.settings_browse.setEnabled(self.uses_generic_plant())
+        self.plant_source.currentIndexChanged.connect(refresh_settings)
+        refresh_settings()
         if project_launcher is not None:
             detected = QtWidgets.QLabel(
                 "Project simulation detected: {}\nThe project launcher will start the IOC and coupled plant."
@@ -124,16 +156,41 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
             self.plant_source.currentIndexChanged.connect(
                 lambda *_: self.plant_inventory.setVisible(self.uses_project_plant()))
             self.plant_inventory.setVisible(self.uses_project_plant())
+        self.compatibility = QtWidgets.QTreeWidget()
+        self.compatibility.setRootIsDecorated(False)
+        self.compatibility.setHeaderLabels(["Slave", "Hardware", "Coverage", "Review before launch"])
+        rows = compatibility or []
+        for row in rows:
+            QtWidgets.QTreeWidgetItem(self.compatibility, list(row))
+        self.compatibility.setMaximumHeight(180)
+        for column in range(3):
+            self.compatibility.resizeColumnToContents(column)
+        layout.addRow("Offline model preflight", self.compatibility)
+        explanation = QtWidgets.QLabel(
+            "Coverage describes the generic plant only, not full hardware emulation. "
+            "Project plants need their own validation. Verify image versions and native records at runtime."
+            if rows else "No slave declarations found. Coverage is unknown; inspect included configuration before launch.")
+        explanation.setWordWrap(True)
+        layout.addRow(explanation)
+        self.review = QtWidgets.QCheckBox("I have reviewed the model coverage limitations")
+        self.needs_review = any(row[2] in ("Deferred", "Unknown", "Unsupported") for row in rows)
+        self.review.setVisible(self.needs_review)
+        layout.addRow(self.review)
         hint = QtWidgets.QLabel(
-            "The first local-source launch may take several minutes while the modules are compiled. "
-            "Unchanged sources reuse the cached image. Disable local sources to use a prebuilt image.")
+            "A prebuilt image is selected by default. Enabling local sources may take several minutes "
+            "while modules are compiled. Unchanged sources reuse the cached image.")
         hint.setWordWrap(True)
         layout.addRow(hint)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
         buttons.button(QtWidgets.QDialogButtonBox.Ok).setText("Start")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        self.image.textChanged.connect(lambda text: buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(bool(text.strip())))
+        def refresh_start(*_):
+            buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(
+                bool(self.image.text().strip()) and (not self.needs_review or self.review.isChecked()))
+        self.image.textChanged.connect(refresh_start)
+        self.review.toggled.connect(refresh_start)
+        refresh_start()
         layout.addRow(buttons)
 
     def uses_project_plant(self):

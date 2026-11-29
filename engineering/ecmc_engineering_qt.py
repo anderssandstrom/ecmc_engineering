@@ -1117,7 +1117,15 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         except ValueError as exc:
             self.error(exc)
             return
-        options = SimulationOptionsDialog(self, project_launcher, project_ioc_name)
+        from .ecmc_sim_preflight import preflight_rows
+        try:
+            preflight = core.build_startup_tree(self.startup, self.buffers[self.startup],
+                                                self.inventory, self.buffers)
+            compatibility = preflight_rows(obj for node in preflight.files for obj in node.objects)
+        except (ValueError, OSError) as exc:
+            self.error("Cannot inspect simulation configuration: " + str(exc))
+            return
+        options = SimulationOptionsDialog(self, project_launcher, project_ioc_name, compatibility)
         if options.exec_() != QtWidgets.QDialog.Accepted:
             return
         try:
@@ -1130,7 +1138,8 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             if command is None:
                 command = simulation_command(self.startup, repository,
                                              options.image.text(), options.uses_generic_plant(),
-                                             options.local_sources.isChecked())
+                                             options.local_sources.isChecked(),
+                                             options.model_settings.text().strip() if options.uses_generic_plant() else None)
         except ValueError as exc:
             self.error(exc)
             return

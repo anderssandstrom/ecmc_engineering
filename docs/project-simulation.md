@@ -129,3 +129,46 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
 These tests use fake CA records and helper processes; they neither build ECMC nor
 start hardware or an IOC. Container-based motion/homing/PLC/interlock/kinematics
 acceptance remains a separate explicit operation using a suitable prebuilt image.
+
+## Offline preflight and generic model settings
+
+Start Simulation now shows an offline coverage table for the parsed project's
+slave declarations. It distinguishes functional drive models, manual scalar I/O,
+passive topology, unknown hardware, unsupported drive modes, and deferred
+EL7062_OPT. Unknown/deferred/unsupported rows require explicit review before
+Start becomes available. Macros that cannot be resolved remain unknown. The
+report does not execute project code, connect to CA, infer physical mechanics, or
+certify a particular image's records. Project plants require their own validation;
+a generic coverage label cannot certify them. No detected slaves is also an
+unknown result, not proof of compatibility.
+
+Prebuilt images are now the dialog default. Local-source builds remain a separate
+explicit option. To reuse per-slave generic configuration, select an existing JSON
+file under **Generic plant settings**. It is forwarded as `--sim-settings` only
+for the generic plant and mounted read-only by the existing launcher. The file
+must map `ecN.sM` or `ecN.sM.ch01/02` to objects, have unique keys and finite values.
+The native model validates parameter names, ranges, channel availability and
+record types at runtime; the selected prebuilt image must support those settings.
+Changing this selection never writes the source configuration. Scaling is not
+inferred from motor hardware names.
+
+## Reusable regression scenarios
+
+The Virtual commissioning tests panel can save and load JSON scenarios containing
+suite choices, prebuilt image, motion/slit case filters and slit loop selection.
+Loading only updates controls. It clears the local-isolation acknowledgement and
+never launches tests. Editing a selection also clears acknowledgement. Starting
+online simulation fixtures still requires explicit confirmation and **Run selected
+tests**; every run uses `--prebuilt`.
+
+Scenarios contain data, not executable scripts or arbitrary command options.
+Unknown schema keys/versions, duplicate JSON keys, invalid types and unsupported
+suite names are rejected before controls change. Case names are validated by the
+existing fixture runners. The two example recipes under `examples/scenarios/`
+reuse existing motion/PLC and slit homing/interlock/kinematics coverage; they do
+not add EL7062_OPT support or claim full mechanical model fidelity.
+
+Remaining roadmap work includes broader verified hardware profiles, automatic
+scaling from configuration, and general inertia/friction mechanics. Existing
+slit backlash/noise scenarios and scalar parameter editing are available, but
+are not equivalent to a general physical plant model.
