@@ -1,5 +1,6 @@
 """Run the project's Podman simulation launcher in a Qt console."""
 import codecs
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,44 @@ def simulation_command(startup, repository, image="ecmc-dev:local", hardware_sim
              "ecmc-engineering-simulation", "--ioc-name", "SIMIOC"]
             + (["--local-sources"] if local_sources else [])
             + (["--hardware-sim"] if hardware_sim else []) + setting_args + [str(startup)])
+
+
+def mechanical_command(repository, config, settings=None):
+    """Validate using the pinned CA-free schema, then build a host worker command."""
+    root = Path(repository).resolve()
+    simulator = root / "ecmccfg" / "tools" / "simulation"
+    schema = simulator / "mechanics" / "config.py"
+    if not schema.is_file() or not (simulator / "ioc.py").is_file():
+        raise ValueError("Mechanical simulator missing; update the ecmccfg submodule.")
+    config = Path(config).resolve()
+    # Load the pure schema under a private module name; no CA or project imports.
+    spec = importlib.util.spec_from_file_location("_studio_mechanics_schema", schema)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+        parsed = module.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError("Invalid mechanical configuration: " + str(exc)) from exc
+    finally:
+        sys.modules.pop(spec.name, None)
+    if any(axis["target"]["master"] != 0 for axis in parsed.axes.values()):
+        raise ValueError("Studio mechanical simulation currently requires master 0.")
+    command = [sys.executable, "-u", str(simulator / "ioc.py"),
+               "--prefix", "SIMIOC:SIM:", "--mechanics", str(config)]
+    if settings:
+        settings = Path(settings).resolve()
+        from .ecmc_plant_parameters import _load
+        try:
+            values = _load(settings.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError("Invalid native settings: " + str(exc)) from exc
+        if not isinstance(values, dict) or any(
+                not re.fullmatch(r"ec[0-9]+\\.s[0-9]+(?:\\.ch0[12])?", key)
+                or not isinstance(value, dict) for key, value in values.items()):
+            raise ValueError("Invalid per-slave native settings.")
+        command += ["--settings", str(settings)]
+    return command
 
 
 def project_simulation_launcher(startup):
@@ -118,6 +157,7 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
             self.plant_source.setCurrentIndex(2)
         else:
             self.plant_source.setCurrentIndex(1)
+        self.plant_source.addItem("Mechanical plant (experimental)", "mechanical")
         layout.addRow("Simulation plant", self.plant_source)
         self.plant_source.currentIndexChanged.connect(self.update_ioc_name)
         self.model_settings = QtWidgets.QLineEdit()
@@ -126,15 +166,33 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
         settings_row.addWidget(self.model_settings)
         self.settings_browse = QtWidgets.QPushButton("Browse…")
         settings_row.addWidget(self.settings_browse)
-        layout.addRow("Generic plant settings", settings_row)
+        layout.addRow("Native plant settings", settings_row)
+        self.mechanics_config = QtWidgets.QLineEdit()
+        self.mechanics_config.setPlaceholderText("Mechanical schema v1 JSON")
+        mech_row = QtWidgets.QHBoxLayout()
+        mech_row.addWidget(self.mechanics_config)
+        self.mechanics_browse = QtWidgets.QPushButton("Browse…")
+        mech_row.addWidget(self.mechanics_browse)
+        layout.addRow("Mechanical configuration", mech_row)
+        def browse_mechanics():
+            name, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select mechanical configuration", "", "JSON (*.json)")
+            if name:
+                self.mechanics_config.setText(name)
+        self.mechanics_browse.clicked.connect(browse_mechanics)
         def browse_settings():
             name, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select model settings", "", "JSON (*.json)")
             if name:
                 self.model_settings.setText(name)
         self.settings_browse.clicked.connect(browse_settings)
         def refresh_settings(*_):
-            self.model_settings.setEnabled(self.uses_generic_plant())
-            self.settings_browse.setEnabled(self.uses_generic_plant())
+            mechanical = self.uses_mechanical_plant()
+            self.model_settings.setEnabled(self.uses_generic_plant() or mechanical)
+            self.settings_browse.setEnabled(self.uses_generic_plant() or mechanical)
+            self.mechanics_config.setEnabled(mechanical)
+            self.mechanics_browse.setEnabled(mechanical)
+            if mechanical:
+                self.local_sources.setChecked(False)
+            self.local_sources.setEnabled(not mechanical)
         self.plant_source.currentIndexChanged.connect(refresh_settings)
         refresh_settings()
         if project_launcher is not None:
@@ -187,7 +245,10 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
         buttons.rejected.connect(self.reject)
         def refresh_start(*_):
             buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(
-                bool(self.image.text().strip()) and (not self.needs_review or self.review.isChecked()))
+                bool(self.image.text().strip()) and (not self.needs_review or self.review.isChecked())
+                and (not self.uses_mechanical_plant() or bool(self.mechanics_config.text().strip())))
+        self.plant_source.currentIndexChanged.connect(refresh_start)
+        self.mechanics_config.textChanged.connect(refresh_start)
         self.image.textChanged.connect(refresh_start)
         self.review.toggled.connect(refresh_start)
         refresh_start()
@@ -195,6 +256,9 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
 
     def uses_project_plant(self):
         return self.has_project_launcher and self.plant_source.currentData() == "project"
+
+    def uses_mechanical_plant(self):
+        return self.plant_source.currentData() == "mechanical"
 
     def uses_generic_plant(self):
         return self.plant_source.currentData() == "generic"
@@ -218,7 +282,7 @@ def simulation_online_environment():
 
 class SimulationConsole(QtWidgets.QWidget):
     def __init__(self, command, working_directory, parent=None,
-                 stop_with_interrupt=False, ioc_name="SIMIOC", ioc_shell=True):
+                 stop_with_interrupt=False, ioc_name="SIMIOC", ioc_shell=True, mechanical=None):
         super().__init__(parent)
         self.command = list(command)
         self.working_directory = str(working_directory)
@@ -228,6 +292,7 @@ class SimulationConsole(QtWidgets.QWidget):
         self.stop_with_interrupt = stop_with_interrupt
         self.ioc_name = ioc_name
         self.ioc_shell = ioc_shell
+        self.mechanical = None
         layout = QtWidgets.QVBoxLayout(self)
         self.launch_header = QtWidgets.QFrame()
         self.launch_header.setFrameShape(QtWidgets.QFrame.StyledPanel)
@@ -307,7 +372,13 @@ class SimulationConsole(QtWidgets.QWidget):
             self.console_tabs.addTab(self.acceptance, "Acceptance checks")
             self.console_tabs.tabBar().show()
         self.fault_injection = None
-        if ioc_name:
+        if mechanical:
+            from .ecmc_mechanics_qt import MechanicalPanel
+            self.mechanical = MechanicalPanel(mechanical,
+                lambda: self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
+            self.console_tabs.addTab(self.mechanical, "Mechanical plant")
+            self.console_tabs.tabBar().show()
+        if ioc_name and not mechanical:
             from .ecmc_sim_fault_qt import FaultInjectionPanel
             self.fault_injection = FaultInjectionPanel(ioc_name,
                 lambda: self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
@@ -316,7 +387,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.set_controls(False)
 
     def is_running(self):
-        return self.process.state() != QtCore.QProcess.NotRunning
+        return (self.process.state() != QtCore.QProcess.NotRunning or
+                (self.mechanical is not None and self.mechanical.running()))
 
     def set_controls(self, running):
         self.input.setEnabled(running and not self.stop_requested)
@@ -327,6 +399,8 @@ class SimulationConsole(QtWidgets.QWidget):
             self.acceptance.refresh_controls()
         if self.fault_injection is not None:
             self.fault_injection.refresh_controls()
+        if self.mechanical is not None:
+            self.mechanical.refresh()
 
     def open_online_tools(self):
         launcher = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool" / "start_ioc.sh"
@@ -395,6 +469,8 @@ class SimulationConsole(QtWidgets.QWidget):
         if not self.is_running() or self.stop_requested:
             return
         self.stop_requested = True
+        if self.mechanical is not None:
+            self.mechanical.stop()
         if self.acceptance is not None:
             self.acceptance.cancel()
         if self.fault_injection is not None:
@@ -412,6 +488,8 @@ class SimulationConsole(QtWidgets.QWidget):
 
     def finished(self, code, exit_status):
         self.read_output()
+        if self.mechanical is not None:
+            self.mechanical.stop()
         if self.acceptance is not None:
             self.acceptance.cancel()
         if self.fault_injection is not None:

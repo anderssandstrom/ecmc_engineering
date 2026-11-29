@@ -1132,6 +1132,11 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             command = (project_simulation_command(
                 self.startup, repository, options.image.text(), options.local_sources.isChecked())
                        if options.uses_project_plant() else None)
+            mechanical = None
+            if options.uses_mechanical_plant():
+                from .ecmc_simulation_qt import mechanical_command
+                mechanical = mechanical_command(repository, options.mechanics_config.text().strip(),
+                    options.model_settings.text().strip() or None)
             custom_plant = command is not None
             ioc_name = project_ioc_name if custom_plant else "SIMIOC"
             ioc_shell = project_config.get("ioc_shell", False) if custom_plant else True
@@ -1145,13 +1150,14 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             return
         console = SimulationConsole(command, self.startup.parent, self,
                                     stop_with_interrupt=custom_plant, ioc_name=ioc_name,
-                                    ioc_shell=ioc_shell)
+                                    ioc_shell=ioc_shell, mechanical=mechanical)
         if self.simulation_console is not None:
             old = self.simulation_console
             self.tabs.removeTab(self.tabs.indexOf(old))
             old.deleteLater()
         self.simulation_console = console
-        tab_title = "Simulation — Project plant" if custom_plant else "Simulation — SIMIOC"
+        tab_title = ("Simulation — Mechanical plant" if mechanical else
+                     "Simulation — Project plant" if custom_plant else "Simulation — SIMIOC")
         self.tabs.setCurrentIndex(self.tabs.addTab(console, tab_title))
         close_button = QtWidgets.QToolButton(self.tabs)
         close_button.setText("×")
