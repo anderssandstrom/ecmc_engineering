@@ -192,7 +192,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.source_tabs = QtWidgets.QTabWidget()
         self.source_tabs.addTab(self.editor, "Raw source")
         self.parameter_tree = QtWidgets.QTreeWidget()
-        self.parameter_tree.setHeaderLabels(["Parameter", "YAML value"])
+        self.parameter_tree.setHeaderLabels(["Parameter", "YAML value", "Type / help"])
         self.parameter_tree.setColumnWidth(0, 230)
         self.parameter_tree.itemChanged.connect(self.edit_yaml_parameter)
         self.source_tabs.addTab(self.parameter_tree, "Parameters")
@@ -385,6 +385,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             if not enabled or self.source_tabs.currentIndex() != 1:
                 return
             groups = {}
+            metadata = self.yaml_parameter_metadata()
             for row in scalar_rows(self.editor.toPlainText()):
                 parts = row.path.split(".")
                 parent = self.parameter_tree
@@ -394,7 +395,16 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                         groups[key] = QtWidgets.QTreeWidgetItem(parent, [part])
                         groups[key].setFirstColumnSpanned(True)
                     parent = groups[key]
-                item = QtWidgets.QTreeWidgetItem(parent, [parts[-1], row.value])
+                info = metadata.get(row.path, {})
+                declared = str(info.get("type", info.get("types", "")))
+                description = str(info.get("description", info.get("doc", "")))
+                unit = str(info.get("unit", info.get("units", "")))
+                hint = " · ".join(v for v in (declared, unit, description) if v)
+                item = QtWidgets.QTreeWidgetItem(parent, [parts[-1], row.value, hint])
+                item.setToolTip(2, hint)
+                if declared and not core._schema_key_type_matches(row.value, declared):
+                    item.setForeground(1, QtGui.QBrush(QtGui.QColor("#c43c3c")))
+                    item.setToolTip(2, "Check YAML value type: " + hint)
                 item.setData(0, QtCore.Qt.UserRole, row.line)
                 item.setToolTip(0, row.path + " — line " + str(row.line))
                 item.setToolTip(1, row.value)
@@ -402,6 +412,25 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.parameter_tree.expandToDepth(0)
         finally:
             self.parameter_tree.blockSignals(False)
+
+    def yaml_parameter_metadata(self):
+        schema = self.inventory.ecb_schema
+        if not schema or not self.current or not self.model:
+            return {}
+        kinds = {obj.kind for obj in self.all_objects() if obj.linked_file
+                 and obj.linked_file.resolve() == self.current}
+        kinds &= {"axis", "encoder", "plc"}
+        if len(kinds) != 1:
+            return {}
+        active = core._select_grand_schema_variant(
+            next(iter(kinds)), core._parse_simple_yaml_paths(self.editor.toPlainText()), schema)
+        definitions = {}
+        for name in active["required"] + active["optional"]:
+            info = schema.get(name, {})
+            if isinstance(info, dict) and isinstance(info.get("schema"), dict):
+                definitions.update({key: value for key, value in info["schema"].items()
+                                    if isinstance(value, dict)})
+        return definitions
 
     def edit_yaml_parameter(self, item, column):
         from .ecmc_structured_yaml import scalar_rows, replace_scalar
