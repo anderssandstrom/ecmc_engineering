@@ -68,10 +68,11 @@ output and must not daemonize itself. Simulation-only generated files should go
 in an ignored directory such as `.simulation/`; source IOC configuration should
 remain unchanged.
 
-The Simulation tab shows the project launcher's console only. Generic container
-Terminal and `SIMIOC` Online Tools tabs are intentionally omitted because a
-project launcher owns its container name and IOC prefix. A project can document
-or provide its own control-panel launcher in `simulation/README.md`.
+Project simulations show launcher output, plus Fault injection when an IOC
+prefix is known and Acceptance checks when `simulation/check.py` is present.
+The generic container Terminal is omitted because the project launcher owns its
+container name. Online Tools use the configured project prefix. A project can
+also document its own control-panel launcher in `simulation/README.md`.
 
 When `simulation/run.py` is absent, Engineering Qt uses its normal generic
 `ecmc_podman/run-sim.sh` simulation instead.
@@ -81,3 +82,50 @@ hardware simulation**. When a project launcher is present it also offers
 **Project plant (simulation/run.py)**, selected by default. Choosing no plant
 runs the IOC without `--hardware-sim`; choosing the generic plant uses the normal
 `run-sim.sh --hardware-sim` path. Exactly one choice is applied.
+
+## Interactive one-shot fault injection
+
+The simulation console's **Fault injection** tab is available when the IOC prefix
+is known. Start the simulation and wait for IOC/plant readiness, select a master,
+slave and feedback field, then enter an integer or hexadecimal value. The full
+`<IOC>:SIM:ecN:sM:<field>` target is displayed before any connection is made.
+Confirm that the simulation is ready and localhost CA is isolated, then click
+**Inject once**. Editing the target/value clears confirmation; every subsequent
+write requires a new confirmation and click. Opening the tab performs no CA I/O.
+
+Only digital inputs, input words, encoder status/position and drive status are
+allowed. The helper requires a native writable feedback record and separate
+readback; command fields, output fields and `-Set` aliases are rejected. Native
+record widths are validated by ecmccfg's scalar field adapter, including exact
+64-bit integer handling. Unsupported or missing fields fail without fallback.
+No EL7062_OPT profile work is included; that roadmap item remains deferred.
+
+The helper runs outside the UI and IOC real-time thread with localhost-only CA,
+automatic address discovery disabled and inherited CA name servers removed.
+Use an isolated simulation host: localhost routing alone cannot distinguish a
+simulation IOC from another IOC deliberately using the same prefix and records.
+No second plant, continuous force loop, background polling, automatic restore,
+axis enable/reset or motion command is started by this tab.
+
+The output records the requested target/value, pre-write value and immediate
+readback. A successful write does not prove a persistent fault: the running plant
+may overwrite feedback on its next update, and an immediate readback can differ
+from the request. For reproducible sustained disturbances, use project-owned
+plant scenarios and acceptance checks instead of repeatedly injecting feedback.
+
+A pending helper is cancelled after ten seconds, on operator cancellation, or
+when its simulation stops/exits. Cancellation cannot undo a write already sent.
+If recovery is needed, inspect the simulated state and explicitly inject the
+appropriate recovery value or restart the simulation. There is no automatic retry.
+
+Offline regression coverage includes target/environment rejection, native record
+validation, exact integer writes, connection/write failures, fresh operator
+confirmation, helper timeout/cancellation, and simulation shutdown. Run with:
+
+```sh
+QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
+```
+
+These tests use fake CA records and helper processes; they neither build ECMC nor
+start hardware or an IOC. Container-based motion/homing/PLC/interlock/kinematics
+acceptance remains a separate explicit operation using a suitable prebuilt image.

@@ -16,6 +16,30 @@ def field_name(prefix, master, slave, field):
     return f"{prefix}:SIM:ec{master}:s{slave}:{field}"
 
 
+def validate_environment(environment):
+    if (environment.get("ECMC_ONLINE_SESSION") != "simulation"
+            or environment.get("EPICS_CA_AUTO_ADDR_LIST") != "NO"
+            or environment.get("EPICS_CA_ADDR_LIST") != "127.0.0.1"):
+        raise ValueError("Isolated simulation CA environment required")
+    # Refuse inherited CA name servers, which could bypass the local address list.
+    if environment.get("EPICS_CA_NAME_SERVERS"):
+        raise ValueError("CA name servers must be disabled")
+
+
+def inject_once(name, value, fields):
+    """Use native feedback records only; release all CA handles on every outcome."""
+    try:
+        fields.connect()
+        if name not in fields.writable or fields.writers[name].pvname != name:
+            raise ValueError("Not a writable simulation feedback record")
+        print("Before:", fields.read()[name], flush=True)
+        fields.write(name, value)
+        print("Immediate readback:", fields.read()[name], flush=True)
+        print("One-shot write; running plant may overwrite it.", flush=True)
+    finally:
+        fields.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix")
@@ -24,31 +48,14 @@ def main():
     parser.add_argument("field")
     parser.add_argument("value", type=lambda v: int(v, 0))
     args = parser.parse_args()
-    if (os.environ.get("ECMC_ONLINE_SESSION") != "simulation"
-            or os.environ.get("EPICS_CA_AUTO_ADDR_LIST") != "NO"
-            or os.environ.get("EPICS_CA_ADDR_LIST") != "127.0.0.1"):
-        parser.error("Isolated simulation CA environment required")
-    # Refuse inherited CA name servers, which could bypass the local address list.
-    if os.environ.get("EPICS_CA_NAME_SERVERS"):
-        parser.error("CA name servers must be disabled")
     try:
+        validate_environment(os.environ)
         name = field_name(args.prefix, args.master, args.slave, args.field)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ecmccfg/tools/simulation"))
         from manual import Fields
         from epics import PV
         fields = Fields([name], 1, PV)
-        try:
-            fields.connect()
-            # Only native injection records with separate readback are allowed.
-            # Never write a command-side -Set alias.
-            if name not in fields.writable or fields.writers[name].pvname != name:
-                raise ValueError("Not a writable simulation feedback record")
-            print("Before:", fields.read()[name], flush=True)
-            fields.write(name, args.value)
-            print("Immediate readback:", fields.read()[name], flush=True)
-            print("One-shot write; running plant may overwrite it.", flush=True)
-        finally:
-            fields.close()
+        inject_once(name, args.value, fields)
     except (ImportError, ValueError, RuntimeError, OSError) as exc:
         parser.exit(1, str(exc) + "\n")
 

@@ -154,6 +154,7 @@ def simulation_online_environment():
     environment.insert("EPICS_CA_ADDR_LIST", "127.0.0.1")
     environment.insert("EPICS_CA_SERVER_PORT", "5064")
     environment.insert("EPICS_CA_REPEATER_PORT", "5065")
+    environment.remove("EPICS_CA_NAME_SERVERS")
     environment.remove("ETHERCAT_HOST")
     return environment
 
@@ -248,6 +249,13 @@ class SimulationConsole(QtWidgets.QWidget):
                                               lambda: self.is_running() and not self.stop_requested)
             self.console_tabs.addTab(self.acceptance, "Acceptance checks")
             self.console_tabs.tabBar().show()
+        self.fault_injection = None
+        if ioc_name:
+            from .ecmc_sim_fault_qt import FaultInjectionPanel
+            self.fault_injection = FaultInjectionPanel(ioc_name,
+                lambda: self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
+            self.console_tabs.addTab(self.fault_injection, "Fault injection")
+            self.console_tabs.tabBar().show()
         self.set_controls(False)
 
     def is_running(self):
@@ -260,6 +268,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.online_button.setEnabled(running and not self.stop_requested)
         if self.acceptance is not None:
             self.acceptance.refresh_controls()
+        if self.fault_injection is not None:
+            self.fault_injection.refresh_controls()
 
     def open_online_tools(self):
         launcher = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool" / "start_ioc.sh"
@@ -330,6 +340,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.stop_requested = True
         if self.acceptance is not None:
             self.acceptance.cancel()
+        if self.fault_injection is not None:
+            self.fault_injection.cancel()
         if self.process.state() == QtCore.QProcess.Running and self.stop_with_interrupt:
             try:
                 os.kill(self.process.processId(), signal.SIGINT)
@@ -345,6 +357,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.read_output()
         if self.acceptance is not None:
             self.acceptance.cancel()
+        if self.fault_injection is not None:
+            self.fault_injection.cancel()
         self.append_process_output(self.decoder.decode(b"", final=True), final=True)
         self.set_controls(False)
         if self.terminal is not None:

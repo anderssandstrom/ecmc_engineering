@@ -30,3 +30,11 @@ jobs:
         run: python -m compileall -q engineering tests
       - name: Run offline regression tests
         run: python -m unittest discover -s tests -v
+      - name: Run pinned simulation model regressions (no IOC or build)
+        run: python run_simulation_tests.py --suite offline
+      - name: Upload simulation regression reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-simulation-reports
+          path: test-results/simulation/
