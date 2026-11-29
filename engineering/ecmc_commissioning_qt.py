@@ -42,6 +42,30 @@ class CommissioningPanel(QtWidgets.QWidget):
             self.checks.append(check)
             check.toggled.connect(self.update_progress)
             layout.addWidget(group)
+        guidance = QtWidgets.QToolBox()
+        for name, tasks in (
+            ("Tuning workflow", (
+                "Check scaling, feedback sign, limits and safe test travel.",
+                "Record baseline controller gains and following error.",
+                "Choose a bounded excitation in Controller; inspect response and stability.",
+                "Review candidate gains before applying them in the existing tool.",
+                "Repeat the baseline measurement and compare response; retain rollback values.")),
+            ("ISO230 workflow", (
+                "Confirm reference instrument, units, alignment and usable travel.",
+                "Select measurement positions, repetitions and direction sequence.",
+                "Check settling and reference acquisition before running the test.",
+                "Review directional results, reversal error and repeatability.",
+                "Export the ISO230 report and record measurement conditions.")),
+        ):
+            page = QtWidgets.QWidget()
+            page_layout = QtWidgets.QVBoxLayout(page)
+            for task in tasks:
+                label = QtWidgets.QLabel(task)
+                label.setWordWrap(True)
+                page_layout.addWidget(label)
+            guidance.addItem(page, name)
+        guidance.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Maximum)
+        layout.addWidget(guidance)
         if diagnostics:
             refresh = QtWidgets.QPushButton("Review cached IOC diagnostics")
             output = QtWidgets.QPlainTextEdit()
