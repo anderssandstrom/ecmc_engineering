@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 from pathlib import Path
-from engineering.ecmc_project_compare import compare_inventory
+from engineering.ecmc_project_compare import compare_inventory, compare_startup_parameters
 
 
 def obj(kind, **details):
@@ -52,6 +52,35 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual([row.status for row in rows], ["ID match only", "ID match only"])
         self.assertEqual(rows[0].source, Path("startup.cmd"))
         self.assertEqual(rows[0].line, 7)
+
+
+    def test_startup_parameter_comparison(self):
+        project = obj("require", MODULE="ecmccfg")
+        project.linked_file_details = [("EC_RATE", "1000"), ("MASTER_ID", "0"), ("ENG_MODE", "1")]
+        snapshot = {"ecmc": [{"name": "General", "items": [
+            {"label": "Realtime rate", "value": "1000.000"},
+            {"label": "EtherCAT master", "value": "1"},
+            {"label": "Engineering mode", "value": "Yes"}]}]}
+        rows = compare_startup_parameters([project], snapshot)
+        self.assertEqual([r.status for r in rows],
+                         ["Parameter match", "Check startup parameter", "Parameter match"])
+        self.assertEqual(rows[0].configured, "1000 Hz")
+
+    def test_startup_unresolved_and_missing_values(self):
+        project = obj("require", MODULE="ecmccfg")
+        project.linked_file_details = [("EC_RATE", "${RATE}"), ("MASTER_ID", "0")]
+        rows = compare_startup_parameters([project], {})
+        self.assertEqual([r.status for r in rows],
+                         ["Unresolved parameter", "Runtime value unavailable"])
+        self.assertEqual(compare_startup_parameters([obj("require", MODULE="other")], {}), [])
+
+    def test_multiple_requires_are_ambiguous(self):
+        first = obj("require", MODULE="ecmccfg")
+        second = obj("require", MODULE="ecmccfg")
+        first.linked_file_details = [("EC_RATE", "1000")]
+        second.linked_file_details = [("EC_RATE", "500")]
+        rows = compare_startup_parameters([first, second], {})
+        self.assertEqual([r.status for r in rows], ["Ambiguous startup scope"] * 2)
 
 
 if __name__ == "__main__":
