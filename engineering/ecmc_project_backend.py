@@ -1826,6 +1826,23 @@ def _validate_ecb_yaml(
                 )
             )
 
+    # Check only explicit numeric literals. Macro expressions and omitted
+    # values may depend on the hardware profile or startup environment.
+    numbers = {}
+    for key, value in value_by_path.items():
+        if re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", value.strip()):
+            numbers[key] = float(value)
+    def warn(key, message):
+        issues.append(ValidationIssue(severity="warning", source=yaml_path,
+                                      line=line_by_path[key], message=message, target=yaml_path))
+    for key in ("drive.denominator", "encoder.denominator"):
+        if numbers.get(key) == 0:
+            warn(key, f"{key} is zero; scaling is undefined")
+    for low, high in (("softlimits.backward", "softlimits.forward"),
+                      ("controller.limits.minOutput", "controller.limits.maxOutput"),
+                      ("controller.limits.minIntegral", "controller.limits.maxIntegral")):
+        if low in numbers and high in numbers and numbers[low] > numbers[high]:
+            warn(low, f"{low} exceeds {high}; check limit ordering")
     return issues
 
 
