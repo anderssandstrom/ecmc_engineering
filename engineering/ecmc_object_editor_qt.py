@@ -727,6 +727,115 @@ class ObjectEditingMixin:
         self.rebuild()
         self.statusBar().showMessage("Created a starter file in memory. Complete its configuration, then Save All.")
 
+    @project_action
+    def compare_axis_online(self):
+        self.ensure_fresh_objects()
+        obj = self.object_for_item()
+        if not obj or not obj.linked_file or obj.linked_file.suffix.lower() not in (".yaml", ".yml"):
+            self.error("Select an axis with a linked YAML configuration.")
+            return
+        source = obj.linked_file
+        yaml_text = self.source_text(source)
+        macros = dict(core._project_macro_map_from_tree(self.model))
+        macros.update(dict(obj.command_details))
+        macros.update({k: v for k, v in obj.linked_file_details
+                       if v not in ("<unresolved>", "<file default>")})
+        axis_id = core._expand_text_macros(dict(obj.details).get("AXIS_ID", ""), macros)
+        values = self.form("Compare axis — confirm IOC target", [
+            ("IOC prefix", QtWidgets.QLineEdit(self.project_online_prefix())),
+            ("Axis ID", QtWidgets.QLineEdit(axis_id))])
+        if values is None:
+            return
+        prefix, axis_id = values[0].strip().rstrip(":"), values[1].strip()
+        if not prefix or not re.fullmatch(r"[0-9]+", axis_id):
+            self.error("Enter a valid IOC prefix and explicit numeric axis ID.")
+            return
+        axis_id = str(int(axis_id))
+        nav = self.open_ioc_workspace(prefix, self.project_online_host())
+        if not nav.embed_tools_check.isChecked():
+            self.error("Enable embedded tools in IOC Navigator before comparing.")
+            return
+        nav._open_axis_config({"id": axis_id}, prefix=prefix)
+        config = nav.tabs.currentWidget()
+        if not hasattr(config, "comparison_readback"):
+            self.error("Could not open a compatible Axis Config window.")
+            return
+        from .ecmc_project_compare import compare_axis_parameters
+        from datetime import datetime
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Axis YAML / IOC comparison")
+        dialog.resize(960, 560)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        note = QtWidgets.QLabel()
+        note.setTextFormat(QtCore.Qt.PlainText)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        table = QtWidgets.QTreeWidget()
+        table.setRootIsDecorated(False)
+        table.setHeaderLabels(["Parameter", "Configured YAML", "IOC readback", "Result", "Line"])
+        layout.addWidget(table, 1)
+        controls = QtWidgets.QHBoxLayout()
+        acquire = QtWidgets.QPushButton("Read All")
+        cancel = QtWidgets.QPushButton("Cancel read")
+        differences = QtWidgets.QCheckBox("Hide matches")
+        differences.setChecked(True)
+        close = QtWidgets.QPushButton("Close")
+        for widget in (acquire, cancel, differences):
+            controls.addWidget(widget)
+        controls.addStretch()
+        controls.addWidget(close)
+        layout.addLayout(controls)
+        target = (prefix + ":MCU-Cmd.AOUT", prefix + ":MCU-Cmd.AINP", axis_id)
+        last = [object(), None]
+        def refresh():
+            try:
+                valid = not config._closed and config._comparison_target() == target
+                busy = valid and config._read_all_in_progress
+                snapshot = config.comparison_readback() if valid else None
+            except RuntimeError:
+                valid, busy, snapshot = False, False, None
+            acquire.setEnabled(valid and not busy)
+            cancel.setEnabled(bool(busy))
+            stamp = snapshot.get("completed_at") if snapshot else None
+            state = (stamp, differences.isChecked(), bool(valid), bool(busy))
+            if state == last[0]:
+                return
+            last[0] = state
+            if not valid:
+                message = "Axis Config target changed or closed."
+            elif busy:
+                message = "Acquiring parameters in background…"
+            elif stamp:
+                message = "Snapshot: " + datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M:%S")
+            else:
+                message = "No completed snapshot. Select Read All."
+            note.setText(str(source) + "\\n" + prefix + " / axis " + axis_id + " — " + message +
+                         "\\nRead-only; explicit YAML scalars only. Macro values are project estimates.")
+            table.clear()
+            for row in compare_axis_parameters(yaml_text, macros, snapshot, source):
+                if differences.isChecked() and row.status == "Match":
+                    continue
+                item = QtWidgets.QTreeWidgetItem(table, [row.identifier, row.configured,
+                    row.discovered, row.status, str(row.line)])
+                item.setToolTip(1, row.configured)
+            for col in (0, 3, 4):
+                table.resizeColumnToContents(col)
+        def read():
+            if config._comparison_target() == target:
+                config._start_bulk_read()
+            refresh()
+        acquire.clicked.connect(read)
+        cancel.clicked.connect(lambda: config._request_read_all_cancel())
+        differences.toggled.connect(refresh)
+        close.clicked.connect(dialog.reject)
+        timer = QtCore.QTimer(dialog)
+        timer.timeout.connect(refresh)
+        timer.start(200)
+        refresh()
+        dialog.exec()
+        timer.stop()
+        dialog.deleteLater()
+
     def open_object_online(self, tool):
         obj = self.object_for_item()
         if not obj:
@@ -808,6 +917,8 @@ class ObjectEditingMixin:
                 actions = [("SDO Browser", "sdo")] if obj.kind == "slave" else [
                     ("Axis Configuration", "axis"), ("Controller Tuning", "controller"),
                     ("Motion", "motion"), ("ISO230", "iso230")]
+                if obj.kind != "slave" and obj.linked_file and obj.linked_file.suffix.lower() in (".yaml", ".yml"):
+                    online.addAction("Compare YAML with IOC…", self.compare_axis_online)
                 for label, tool in actions:
                     online.addAction(label + "…", lambda checked=False, tool=tool: self.open_object_online(tool))
             menu.addSeparator()
