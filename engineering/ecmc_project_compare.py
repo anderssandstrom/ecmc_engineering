@@ -2,6 +2,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 import re
+from decimal import Decimal, InvalidOperation
 
 
 @dataclass(frozen=True)
@@ -91,4 +92,52 @@ def compare_inventory(objects, snapshot):
                     status = "ID match only"
                 rows.append(Difference(label, identifier, name or obj.title,
                                        actual or "—", status, obj.source, obj.line))
+    return rows
+
+
+def _decimal(value):
+    try:
+        number = Decimal(str(value).strip())
+        return number if number.is_finite() else None
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def compare_startup_parameters(objects, snapshot):
+    """Compare explicit ecmccfg startup settings to reported configuration PVs."""
+    general = {}
+    for group in (snapshot or {}).get("ecmc", []):
+        if group.get("name") == "General":
+            for item in group.get("items", []):
+                general[item.get("label")] = item.get("value")
+    requires = [obj for obj in objects if obj.kind == "require"
+                and dict(obj.details).get("MODULE") == "ecmccfg"]
+    rows = []
+    for key, label, unit in (("EC_RATE", "Realtime rate", "Hz"),
+                             ("MASTER_ID", "EtherCAT master", ""),
+                             ("ENG_MODE", "Engineering mode", "")):
+        actual = general.get(label)
+        for obj in requires:
+            configured = dict(obj.linked_file_details).get(key)
+            if configured is None:
+                continue
+            expected_number = _decimal(configured)
+            actual_number = _decimal(actual)
+            if key == "ENG_MODE":
+                boolean = {"yes": 1, "no": 0, "true": 1, "false": 0}
+                actual_number = boolean.get(str(actual).strip().lower(), actual_number)
+            if len(requires) != 1:
+                status = "Ambiguous startup scope"
+            elif expected_number is None:
+                status = "Unresolved parameter"
+            elif actual_number is None:
+                status = "Runtime value unavailable"
+            elif expected_number == actual_number:
+                status = "Parameter match"
+            else:
+                status = "Check startup parameter"
+            suffix = " " + unit if unit else ""
+            rows.append(Difference("Startup parameters", key,
+                str(configured) + suffix, str(actual) + suffix if actual_number is not None else "—",
+                status, obj.source, obj.line))
     return rows
