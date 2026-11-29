@@ -9,6 +9,7 @@ TOOLS = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool"
 sys.path.insert(0, str(TOOLS))
 from qt_compat import QtCore, QtGui, QtWidgets
 from . import ecmc_project_backend as core
+from .ecmc_project_compare import compare_inventory
 from .ecmc_object_editor_qt import ObjectEditingMixin, OBJECT_ROLE, ROW_ROLE
 from .ecmc_ioc_project import create_ioc_project, parameters_path
 from .ecmc_simulation_qt import (SimulationConsole, SimulationOptionsDialog,
@@ -785,8 +786,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         groups = (("EtherCAT slaves", "slave", "hardware"),
                   ("Motion axes", "axis", "axes"),
                   ("PLCs", "plc", "plcs"),
-                  ("State machines", "state_machine", "state_machines"),
-                  ("Axis groups", "axis_group", "axis_groups"))
+                  ("State machines", "master_slave_sm", "state_machines"))
         objects = self.all_objects() if self.model else []
         prefix = self.project_online_prefix().strip().rstrip(":")
         host = self.project_online_host().strip()
@@ -822,15 +822,16 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         table.setRootIsDecorated(False)
         table.setMinimumWidth(440)
         layout.addWidget(table)
-        note = QtWidgets.QLabel("Counts only, not a configuration match. Runtime inventory is the last discovery; no extra PV monitoring.")
+        note = QtWidgets.QLabel("Runtime inventory is from the last discovery. Counts and IDs are not proof of identical configurations; axis groups are not explicitly represented by the project parser.")
         note.setWordWrap(True)
         layout.addWidget(note)
         row = QtWidgets.QHBoxLayout()
+        compare = QtWidgets.QPushButton("Compare objects…")
         details = QtWidgets.QPushButton("Open IOC Overview")
         refresh = QtWidgets.QPushButton("Refresh view")
         connect = QtWidgets.QPushButton("Connect…")
         close = QtWidgets.QPushButton("Close")
-        for button in (details, refresh, connect, close):
+        for button in (compare, details, refresh, connect, close):
             row.addWidget(button)
         layout.addLayout(row)
         state = {"workspaces": [], "counts": []}
@@ -844,6 +845,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                 discovered = str(len(snapshot.get(field, []))) if snapshot is not None and field in snapshot else "—"
                 QtWidgets.QTreeWidgetItem(table, [label, str(configured), discovered])
             details.setEnabled(snapshot is not None)
+            compare.setEnabled(snapshot is not None)
 
         def reload():
             try:
@@ -878,12 +880,66 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             navigator._open_ioc_dashboard()
             dialog.accept()
 
+        def open_comparison():
+            index = connection.currentIndex()
+            if not 0 <= index < len(state["workspaces"]):
+                return
+            navigator, mode, _ = state["workspaces"][index]
+            _, _, _, current = self.project_overview_data()
+            snapshot = next((data for widget, _, data in current if widget is navigator), None)
+            if snapshot is None:
+                reload()
+                return
+            self.show_inventory_comparison(snapshot, mode)
+
+        compare.clicked.connect(open_comparison)
         connection.currentIndexChanged.connect(render)
         refresh.clicked.connect(reload)
         details.clicked.connect(open_details)
         connect.clicked.connect(lambda: (dialog.accept(), self.open_online()))
         close.clicked.connect(dialog.reject)
         reload()
+        dialog.exec()
+        dialog.deleteLater()
+
+    def show_inventory_comparison(self, snapshot, mode):
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Project / IOC object comparison")
+        dialog.resize(900, 460)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        note = QtWidgets.QLabel(
+            "{} — {}. Read-only comparison of explicit object IDs. "
+            "Not discovered does not prove absence; names/types are indicative only. "
+            "Implicit IDs, YAML-only values, axis groups and additional masters require manual verification."
+            .format(mode, snapshot.get("prefix", "")))
+        note.setTextFormat(QtCore.Qt.PlainText)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        table = QtWidgets.QTreeWidget()
+        table.setRootIsDecorated(False)
+        table.setHeaderLabels(["Object", "ID", "Configured", "Discovered", "Result"])
+        layout.addWidget(table)
+        rows = compare_inventory(self.all_objects(), snapshot)
+        for result in rows:
+            item = QtWidgets.QTreeWidgetItem(table, [result.group, result.identifier,
+                result.configured, result.discovered, result.status])
+            if result.source is not None:
+                item.setData(0, QtCore.Qt.UserRole, (result.source, result.line))
+                item.setToolTip(0, "{}:{}".format(result.source, result.line))
+        for col in (0, 1, 4):
+            table.resizeColumnToContents(col)
+        table.setColumnWidth(2, 220)
+        table.setColumnWidth(3, 160)
+        def open_source(item, column):
+            location = item.data(0, QtCore.Qt.UserRole)
+            if location:
+                dialog.accept()
+                self.tabs.setCurrentIndex(0)
+                self.select_location(*location)
+        table.itemDoubleClicked.connect(open_source)
+        close = QtWidgets.QPushButton("Close")
+        close.clicked.connect(dialog.reject)
+        layout.addWidget(close)
         dialog.exec()
         dialog.deleteLater()
 
