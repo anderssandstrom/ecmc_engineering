@@ -735,10 +735,11 @@ class ObjectEditingMixin:
         is_sdo = tool == "sdo"
         try:
             default_host = self.project_online_host()
+            default_prefix = self.project_online_prefix()
         except (OSError, UnicodeError) as exc:
             self.error(exc)
             return
-        connection = QtWidgets.QLineEdit(default_host if is_sdo else self.online_prefix)
+        connection = QtWidgets.QLineEdit(default_host if is_sdo else default_prefix)
         identifier = QtWidgets.QLineEdit(str(obj.slave_id) if is_sdo and obj.slave_id is not None else details.get("AXIS_ID", ""))
         fields = [("SSH host" if is_sdo else "IOC prefix", connection),
                   ("Slave position" if is_sdo else "Axis ID", identifier)]
