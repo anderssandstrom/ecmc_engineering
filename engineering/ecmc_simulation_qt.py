@@ -12,6 +12,19 @@ import sys
 from qt_compat import QtCore, QtGui, QtWidgets
 
 
+def check_simulation_ports():
+    """Advisory local check; never terminate another process."""
+    import socket
+    from engineering_doctor import port_available
+    occupied = [label for label, kind in (("TCP", socket.SOCK_STREAM),
+                                          ("UDP", socket.SOCK_DGRAM))
+                if not port_available(5064, kind)]
+    if occupied:
+        raise ValueError("Local EPICS CA port 5064 (" + ", ".join(occupied) +
+                         ") is occupied. Stop the previous simulation or inspect "
+                         "Podman networking before retrying. No image build started.")
+
+
 def simulation_command(startup, repository, image="ecmc-dev:local", hardware_sim=True, local_sources=True, settings=None):
     startup = Path(startup).resolve()
     launcher = Path(repository).resolve() / "ecmc_podman" / "run-sim.sh"

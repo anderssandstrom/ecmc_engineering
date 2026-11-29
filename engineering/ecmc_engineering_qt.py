@@ -1148,6 +1148,13 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         except ValueError as exc:
             self.error(exc)
             return
+        # Check before launching Podman, including any requested image build.
+        try:
+            from .ecmc_simulation_qt import check_simulation_ports
+            check_simulation_ports()
+        except ValueError as exc:
+            self.error(exc)
+            return
         console = SimulationConsole(command, self.startup.parent, self,
                                     stop_with_interrupt=custom_plant, ioc_name=ioc_name,
                                     ioc_shell=ioc_shell, mechanical=mechanical)

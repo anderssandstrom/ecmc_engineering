@@ -15,3 +15,31 @@ Prefer existing Bash/Python entry points and pinned submodules rather than
 introducing a second packaging system. Do not build ECMC locally as part of
 development verification. Do not automatically modify project startup files,
 update user worktrees, kill unrelated processes or start real IOC motion.
+
+## Candidate capture and installation
+
+Use a clean, pinned checkout. Install with the existing setup script, run the
+offline tests, then capture the exact tested Python environment:
+
+```sh
+git submodule update --init --recursive
+bash setup_engineering_venv.sh python3.11
+.venv/bin/python engineering_doctor.py
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python run_simulation_tests.py --suite offline
+.venv/bin/python release_manifest.py --output /tmp/ecmc-release-manifest.json
+```
+
+The JSON contains exact installed versions and submodule commits. It is a
+platform-specific environment snapshot, not a universal cross-platform lock
+file or a signed binary. Reproduce it on the same platform and Python version
+using its python_lock list in a fresh virtual environment. Review local/direct
+package URLs before sharing. Never overwrite an existing manifest.
+
+For rollback, use a separate clean checkout at the previous reviewed commit,
+initialize its pinned submodules and create a fresh environment. Keep user
+projects outside the checkout. No automated checkout reset or release
+publication is performed.
+
+Simulation now checks local CA ports before starting the launcher or an image
+build. This check does not reserve the port and never stops another process.
