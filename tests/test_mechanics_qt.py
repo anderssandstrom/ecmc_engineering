@@ -36,3 +36,49 @@ class MechanicsStudioTests(unittest.TestCase):
             panel.launch(True)
             self.assertIn("--mechanics-check", start.call_args.args[1])
         panel.close()
+
+    def test_auto_check_then_start(self):
+        from qt_compat import QtCore
+        panel = MechanicalPanel(["python", "ioc.py"], lambda: True)
+        with patch.object(panel.process, "start") as start:
+            panel.start_automatically()
+            self.assertIn("--mechanics-check", start.call_args.args[1])
+            panel.finished(0, QtCore.QProcess.NormalExit)
+            self.app.processEvents()
+            self.assertEqual(start.call_count, 2)
+            self.assertNotIn("--mechanics-check", start.call_args.args[1])
+        panel.close()
+
+    def test_failed_check_does_not_start(self):
+        from qt_compat import QtCore
+        panel = MechanicalPanel(["python", "ioc.py"], lambda: True)
+        with patch.object(panel.process, "start") as start:
+            panel.start_automatically()
+            panel.finished(1, QtCore.QProcess.NormalExit)
+            self.app.processEvents()
+            self.assertEqual(start.call_count, 1)
+            self.assertFalse(panel.active)
+        panel.close()
+
+    def test_stop_cancels_queued_start(self):
+        from qt_compat import QtCore
+        panel = MechanicalPanel(["python", "ioc.py"], lambda: True)
+        with patch.object(panel.process, "start") as start:
+            panel.start_automatically()
+            panel.finished(0, QtCore.QProcess.NormalExit)
+            panel.stop()
+            self.app.processEvents()
+            self.assertEqual(start.call_count, 1)
+        panel.close()
+
+    def test_split_ioc_readiness_marker(self):
+        from engineering.ecmc_simulation_qt import SimulationConsole
+        console = SimulationConsole(["fake"], ".", mechanical=["python", "ioc.py"])
+        with patch.object(console.mechanical, "start_automatically") as start:
+            console.append_process_output("All initialization ")
+            start.assert_not_called()
+            console.append_process_output("complete")
+            start.assert_called_once()
+            console.append_process_output("All initialization complete")
+            start.assert_called_once()
+        console.close()

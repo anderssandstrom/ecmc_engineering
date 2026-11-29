@@ -305,6 +305,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.ioc_shell = ioc_shell
         self.mechanical = None
         self._ioc_stop_pending = False
+        self._ioc_ready = False
+        self._readiness_tail = ""
         layout = QtWidgets.QVBoxLayout(self)
         self.launch_header = QtWidgets.QFrame()
         self.launch_header.setFrameShape(QtWidgets.QFrame.StyledPanel)
@@ -327,6 +329,9 @@ class SimulationConsole(QtWidgets.QWidget):
         header_layout.addWidget(self.command_display)
         self.status = QtWidgets.QLabel("Ready")
         header_layout.addWidget(self.status)
+        self.plant_status = QtWidgets.QLabel("Mechanical plant: waiting for IOC initialization")
+        self.plant_status.setVisible(bool(mechanical))
+        header_layout.addWidget(self.plant_status)
         self.launch_header.setFixedHeight(self.launch_header.sizeHint().height())
         layout.addWidget(self.launch_header)
         self.console_tabs = QtWidgets.QTabWidget()
@@ -387,7 +392,9 @@ class SimulationConsole(QtWidgets.QWidget):
         if mechanical:
             from .ecmc_mechanics_qt import MechanicalPanel
             self.mechanical = MechanicalPanel(mechanical,
-                lambda: self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
+                lambda: self._ioc_ready and self.process.state() == QtCore.QProcess.Running and not self.stop_requested)
+            self.mechanical.status_changed.connect(self.update_plant_status)
+            self.mechanical.ready_changed.connect(lambda _: self.set_controls(self.process.state() == QtCore.QProcess.Running))
             self.mechanical.process.finished.connect(self._mechanical_finished)
             self.mechanical.process.errorOccurred.connect(lambda *_: self._mechanical_finished())
             self.console_tabs.addTab(self.mechanical, "Mechanical plant")
@@ -400,6 +407,12 @@ class SimulationConsole(QtWidgets.QWidget):
             self.console_tabs.tabBar().show()
         self.set_controls(False)
 
+    def update_plant_status(self, message):
+        self.plant_status.setText("Mechanical plant: " + message)
+        if "failed" in message.lower():
+            self.console_tabs.setCurrentWidget(self.mechanical)
+        self.set_controls(self.process.state() == QtCore.QProcess.Running)
+
     def is_running(self):
         return (self.process.state() != QtCore.QProcess.NotRunning or
                 (self.mechanical is not None and self.mechanical.running()))
@@ -408,7 +421,8 @@ class SimulationConsole(QtWidgets.QWidget):
         self.input.setEnabled(running and not self.stop_requested)
         self.send_button.setEnabled(running and not self.stop_requested)
         self.stop_button.setEnabled(running and not self.stop_requested)
-        self.online_button.setEnabled(running and not self.stop_requested)
+        self.online_button.setEnabled(running and not self.stop_requested and
+                                      (self.mechanical is None or self.mechanical.active))
         if self.acceptance is not None:
             self.acceptance.refresh_controls()
         if self.fault_injection is not None:
@@ -439,6 +453,10 @@ class SimulationConsole(QtWidgets.QWidget):
         self.stop_requested = False
         self.decoder.reset()
         self.pending_escape = ""
+        self._ioc_ready = False
+        self._readiness_tail = ""
+        if self.mechanical is not None:
+            self.plant_status.setText("Mechanical plant: waiting for IOC initialization")
         self.status.setText("Starting simulation…")
         self.process.start(self.command[0], self.command[1:])
 
@@ -471,6 +489,12 @@ class SimulationConsole(QtWidgets.QWidget):
             text = text[:incomplete.start()]
         text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
         self.append_output(text)
+        if self.mechanical is not None and not self._ioc_ready and not self.stop_requested and not final:
+            combined = self._readiness_tail + text
+            self._readiness_tail = combined[-128:]
+            if "All initialization complete" in combined:
+                self._ioc_ready = True
+                self.mechanical.start_automatically()
 
     def send_command(self):
         command = self.input.text().strip()
@@ -514,6 +538,7 @@ class SimulationConsole(QtWidgets.QWidget):
 
     def finished(self, code, exit_status):
         self.read_output()
+        self._ioc_ready = False
         if self.mechanical is not None:
             self.mechanical.stop()
         if self.acceptance is not None:

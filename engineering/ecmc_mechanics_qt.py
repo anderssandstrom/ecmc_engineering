@@ -5,13 +5,21 @@ from qt_compat import QtCore, QtWidgets
 from .ecmc_simulation_qt import simulation_online_environment
 
 
+Signal = getattr(QtCore, "pyqtSignal", None) or QtCore.Signal
+
+
 class MechanicalPanel(QtWidgets.QWidget):
+    status_changed = Signal(str)
+    ready_changed = Signal(bool)
     def __init__(self, command, ioc_running, parent=None):
         super().__init__(parent)
         self.command = list(command)
         self.ioc_running = ioc_running
         self.checked = False
         self.checking = False
+        self.auto_start_pending = False
+        self.active = False
+        self._output_tail = ""
         self.checked_digest = None
         self.pending_digest = None
         self.process = QtCore.QProcess(self)
@@ -22,8 +30,8 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.process.started.connect(self.started)
         self.process.errorOccurred.connect(self.failed)
         layout = QtWidgets.QVBoxLayout(self)
-        note = QtWidgets.QLabel("Experimental mechanical plant. Wait for IOC startup, then "
-            "check native records and explicitly start. No generic plant runs in this session. "
+        note = QtWidgets.QLabel("Mechanical plant starts automatically after IOC initialization and native verification. "
+            "Use these controls for diagnostics or manual restart. No generic plant runs in this session. "
             "Stop other simulator processes first. Starting does not issue axis motion commands.")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -45,6 +53,20 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.stop_button.clicked.connect(self.stop)
         self.refresh()
 
+    def set_status(self, message):
+        self.status.setText(message)
+        self.status_changed.emit(message)
+
+    def set_active(self, active):
+        self.active = active
+        self.ready_changed.emit(active)
+
+    def start_automatically(self):
+        if not self.ioc_running() or self.running():
+            return
+        self.auto_start_pending = True
+        self.launch(True)
+
     def running(self):
         return self.process.state() != QtCore.QProcess.NotRunning
 
@@ -65,7 +87,7 @@ class MechanicalPanel(QtWidgets.QWidget):
 
     def started(self):
         if not self.checking:
-            self.status.setText("Plant process running — see log")
+            self.set_status("Plant process running — see log")
 
     def launch(self, check):
         if not self.ioc_running() or self.running() or (not check and not self.checked):
@@ -73,19 +95,22 @@ class MechanicalPanel(QtWidgets.QWidget):
         try:
             digest = self.configuration_digest()
         except OSError as exc:
+            self.auto_start_pending = False
             self.checked = False
-            self.status.setText(str(exc))
+            self.set_status(str(exc))
             self.refresh()
             return
         if not check and digest != self.checked_digest:
             self.checked = False
-            self.status.setText("Configuration changed — check again")
+            self.set_status("Configuration changed — check again")
             self.refresh()
             return
+        self._output_tail = ""
+        self.set_active(False)
         self.pending_digest = digest
         self.checked = False
         self.checking = check
-        self.status.setText("Checking…" if check else "Starting plant…")
+        self.set_status("Checking…" if check else "Starting plant…")
         args = self.command[1:] + (["--mechanics-check"] if check else [])
         self.process.start(self.command[0], args)
         self.refresh()
@@ -93,24 +118,41 @@ class MechanicalPanel(QtWidgets.QWidget):
     def read_output(self):
         output = bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
         self.output.appendPlainText(output)
-        if "Mechanical plant active:" in output and not self.checking:
-            self.status.setText("Plant active — feedback worker ready")
+        combined = self._output_tail + output
+        self._output_tail = combined[-128:]
+        if "Mechanical plant active:" in combined and not self.checking and self.ioc_running():
+            self.set_active(True)
+            self.set_status("Plant active — feedback worker ready")
 
     def finished(self, code, exit_status):
         self.read_output()
         self.checked = (self.checking and code == 0 and
                         exit_status == QtCore.QProcess.NormalExit and self.ioc_running())
         self.checked_digest = self.pending_digest if self.checked else None
-        self.status.setText("Native records verified" if self.checked else
-                            "Stopped" if code == 0 else f"Exited: {code}")
+        auto = self.auto_start_pending and self.checked
+        self.auto_start_pending = False
+        self.set_active(False)
+        self.set_status("Native records verified" if self.checked else
+                        "Stopped" if code == 0 and exit_status == QtCore.QProcess.NormalExit
+                        else f"Plant failed (exit {code}) — see Mechanical plant log")
         self.refresh()
+        if auto:
+            QtCore.QTimer.singleShot(0, self.start_after_check)
+
+    def start_after_check(self):
+        if self.checked and self.ioc_running() and not self.running():
+            self.launch(False)
 
     def failed(self, error):
+        self.auto_start_pending = False
+        self.set_active(False)
         self.checked = False
-        self.status.setText(self.process.errorString())
+        self.set_status("Plant failed: " + self.process.errorString())
         self.refresh()
 
     def stop(self):
+        self.auto_start_pending = False
+        self.set_active(False)
         self.checked = False
         self.checking = False
         if self.running():

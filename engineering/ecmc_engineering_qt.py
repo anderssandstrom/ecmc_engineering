@@ -1132,6 +1132,8 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             candidate = simulation_dir / filename
             if candidate.is_file():
                 field.setText(str(candidate))
+        if options.mechanics_config.text().strip() and not project_launcher:
+            options.plant_source.setCurrentIndex(options.plant_source.findData("mechanical"))
         if options.exec_() != QtWidgets.QDialog.Accepted:
             return
         try:

@@ -20,8 +20,7 @@ The plant parameters are illustrative, not measured motor/load properties.
 
 In Studio, select Simulate and Mechanical plant. The two JSON files are
 prefilled when present. Choose a compatible prebuilt image, or explicitly
-select local sources to build/reuse the local module image. Wait for IOC initialization, then Check
-native records and Start plant. Do not start the generic plant as well.
+select local sources to build/reuse the local module image. The native record check and mechanical plant startup run automatically after IOC initialization. The Mechanical plant tab shows diagnostics and manual restart controls. Do not start the generic plant as well.
 Enable M1 via online tools and initially request a small move (0.05 mm,
 0.1 mm/s). The mechanical travel bounds are +/-1 mm. The original axis
 soft limits are disabled; the plant bounds are simulation-only fault bounds,
