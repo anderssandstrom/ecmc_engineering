@@ -641,6 +641,64 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
             self.assertEqual(w.tabs.count(), count)
             self.assertIs(w.tabs.currentWidget(), navigator)
 
+    def test_project_overview_inventory_is_scoped_and_stale_safe(self):
+        w = self.window
+        w.online_prefix = "IOC:TEST"
+        w.online_host = "host"
+        prefix, host, counts, sessions = w.project_overview_data()
+        self.assertEqual((prefix, host), ("IOC:TEST", "host"))
+        self.assertEqual(dict((field, count) for _, count, field in counts)["hardware"], 2)
+        self.assertEqual(dict((field, count) for _, count, field in counts)["axes"], 1)
+        self.assertEqual(sessions, [])
+
+        def workspace(prefix, host, mode, discovered=None, current=None, ready=True):
+            widget = QtWidgets.QWidget()
+            widget._engineering_connection_key = (prefix, host, mode)
+            widget._snapshot = {"prefix": discovered, "axes": [{"id": "1"}]} if discovered else {}
+            widget._prefix = Mock(return_value=current or prefix)
+            widget.refresh_btn = QtWidgets.QPushButton(widget)
+            widget.refresh_btn.setEnabled(ready)
+            widget._open_ioc_dashboard = Mock()
+            w.tabs.addTab(widget, mode)
+            return widget
+
+        live = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST")
+        demo = workspace("IOC:TEST", "host", "DEMO", "IOC:TEST")
+        simulation = workspace("IOC:TEST", "host", "SIMULATION", "IOC:TEST", ready=False)
+        stale = workspace("IOC:TEST", "host", "EPICS", "IOC:OLD")
+        wrong_current = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST", current="OTHER")
+        workspace("IOC:TEST", "other-host", "EPICS", "IOC:TEST")
+        workspace("OTHER", "host", "EPICS", "OTHER")
+        closing = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST")
+        closing._closing = True
+        _, _, _, sessions = w.project_overview_data()
+        self.assertEqual([entry[0] for entry in sessions], [live, demo, simulation, stale, wrong_current])
+        self.assertEqual([entry[1] for entry in sessions], ["EPICS", "DEMO", "SIMULATION", "EPICS", "EPICS"])
+        self.assertEqual([entry[2] is not None for entry in sessions], [True, True, False, False, False])
+
+    def test_project_overview_opens_existing_dashboard(self):
+        w = self.window
+        widget = QtWidgets.QWidget()
+        widget._open_ioc_dashboard = Mock()
+        w.tabs.addTab(widget, "Existing IOC")
+        counts = [("Motion axes", 2, "axes"), ("PLCs", 0, "plcs")]
+        snapshot = {"axes": [{"id": "1"}]}
+        with patch.object(w, "project_overview_data", return_value=(
+                "IOC:TEST", "host", counts, [(widget, "EPICS", snapshot)])):
+            def inspect_and_open():
+                dialog = self.app.activeModalWidget()
+                table = dialog.findChild(QtWidgets.QTreeWidget)
+                self.assertEqual(table.topLevelItem(0).text(1), "2")
+                self.assertEqual(table.topLevelItem(0).text(2), "1")
+                self.assertEqual(table.topLevelItem(1).text(2), "—")
+                button = next(b for b in dialog.findChildren(QtWidgets.QPushButton)
+                              if b.text() == "Open IOC Overview")
+                button.click()
+            QtCore.QTimer.singleShot(0, inspect_and_open)
+            w.open_project_overview()
+        widget._open_ioc_dashboard.assert_called_once_with()
+        self.assertIs(w.tabs.currentWidget(), widget)
+
     def test_blank_or_missing_host_falls_back_and_project_switch_resets(self):
         w = self.window
         parameters = self.prepare_host_project()
