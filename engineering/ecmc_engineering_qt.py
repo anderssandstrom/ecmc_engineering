@@ -18,6 +18,54 @@ from .ecmc_simulation_qt import (SimulationConsole, SimulationOptionsDialog,
                                  simulation_command)
 
 
+class ProjectSyntaxHighlighter(QtGui.QSyntaxHighlighter):
+    """Display-only highlighting; never rewrites project text."""
+    def __init__(self, document, palette):
+        super().__init__(document)
+        self.yaml = False
+        dark = palette.color(QtGui.QPalette.Base).lightness() < 128
+        colors = ("#83c5ff", "#e8b974", "#93cfa0", "#bcacf7") if dark else (
+            "#175e9b", "#9a5700", "#287b42", "#7651a8")
+        self.rules = []
+        import re
+        for pattern, color in zip((
+                r"^\\s*(?:require\\b|epicsEnvSet\\b|\\w+\\.cmd\\b)|\\b[A-Za-z_][\\w.-]*(?=\\s*[:=])",
+                r"\\$\\{[^}]*\\}|\\$\\([^)]*\\)",
+                r"(?<![\\w.])[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?![\\w.])|\\b(?:true|false|null)\\b",
+                r"""(?:"[^"]*"|'[^']*')"""), colors):
+            fmt = QtGui.QTextCharFormat()
+            fmt.setForeground(QtGui.QColor(color))
+            self.rules.append((re.compile(pattern), fmt))
+        self.comment = QtGui.QTextCharFormat()
+        self.comment.setForeground(QtGui.QColor("#829486" if dark else "#718078"))
+
+    def highlightBlock(self, text):
+        import re
+        for pattern, fmt in self.rules:
+            for match in pattern.finditer(text):
+                start = len(text[:match.start()].encode("utf-16-le")) // 2
+                length = len(match.group().encode("utf-16-le")) // 2
+                self.setFormat(start, length, fmt)
+        # Hash characters inside quoted strings are not comments.
+        quote = None
+        escaped = False
+        for index, char in enumerate(text):
+            if escaped:
+                escaped = False
+            elif char == "\\\\" and quote == '"':
+                escaped = True
+            elif quote:
+                if char == quote:
+                    quote = None
+            elif char in ("'", '"'):
+                quote = char
+            elif char == "#" and (index == 0 or text[index-1].isspace()):
+                start = len(text[:index].encode("utf-16-le")) // 2
+                length = len(text[index:].encode("utf-16-le")) // 2
+                self.setFormat(start, length, self.comment)
+                break
+
+
 class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -125,6 +173,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         nav_layout.addWidget(self.tree)
         split.addWidget(navigation)
         self.editor = QtWidgets.QPlainTextEdit()
+        self.project_highlighter = ProjectSyntaxHighlighter(self.editor.document(), self.editor.palette())
         self.editor.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
         self.editor.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
         self.editor_completion = QtWidgets.QCompleter([], self.editor)
