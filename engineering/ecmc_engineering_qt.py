@@ -205,6 +205,13 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.parameter_tree.itemChanged.connect(self.edit_yaml_parameter)
         self.source_tabs.addTab(self.parameter_tree, "Parameters")
         self.source_tabs.setTabEnabled(1, False)
+        self.plant_parameters = QtWidgets.QTreeWidget()
+        self.plant_parameters.setHeaderLabels(["Plant parameter", "JSON value"])
+        self.plant_parameters.setColumnWidth(0, 260)
+        self.plant_parameters.itemChanged.connect(self.edit_plant_parameter)
+        self.source_tabs.addTab(self.plant_parameters, "Plant parameters")
+        self.source_tabs.setTabEnabled(2, False)
+        self.source_tabs.currentChanged.connect(self.refresh_plant_parameters)
         self.source_tabs.currentChanged.connect(self.refresh_yaml_parameters)
         split.addWidget(self.source_tabs)
         self.properties = QtWidgets.QTabWidget()
@@ -384,6 +391,52 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.rebuild_timer.start()
             if self.source_tabs.currentIndex() == 1:
                 self.refresh_yaml_parameters()
+            elif self.source_tabs.currentIndex() == 2:
+                QtCore.QTimer.singleShot(0, self.refresh_plant_parameters)
+
+    def refresh_plant_parameters(self, *_):
+        from .ecmc_plant_parameters import scalar_parameters
+        enabled = bool(self.current and self.startup and
+                       self.current.parent == self.startup.parent / "simulation" and
+                       self.current.suffix.lower() == ".json")
+        self.plant_parameters.blockSignals(True)
+        try:
+            self.source_tabs.setTabEnabled(2, enabled)
+            self.plant_parameters.clear()
+            if not enabled or self.source_tabs.currentIndex() != 2:
+                return
+            try:
+                rows = scalar_parameters(self.editor.toPlainText())
+            except ValueError as exc:
+                QtWidgets.QTreeWidgetItem(self.plant_parameters, ["Invalid JSON — edit raw source", str(exc)])
+                return
+            import json
+            for path, value in rows:
+                item = QtWidgets.QTreeWidgetItem(self.plant_parameters, [
+                    " / ".join(map(str, path)), json.dumps(value, ensure_ascii=False)])
+                item.setData(0, QtCore.Qt.UserRole, list(path))
+                item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
+        finally:
+            self.plant_parameters.blockSignals(False)
+
+    def edit_plant_parameter(self, item, column):
+        from .ecmc_plant_parameters import replace_parameter
+        path = item.data(0, QtCore.Qt.UserRole)
+        if path is None:
+            return
+        if column != 1:
+            QtCore.QTimer.singleShot(0, self.refresh_plant_parameters)
+            return
+        try:
+            updated = replace_parameter(self.editor.toPlainText(), tuple(path), item.text(1),
+                                        metadata=self.current.name == "config.json")
+        except ValueError as exc:
+            self.error(exc)
+            QtCore.QTimer.singleShot(0, self.refresh_plant_parameters)
+            return
+        cursor = QtGui.QTextCursor(self.editor.document())
+        cursor.select(QtGui.QTextCursor.Document)
+        cursor.insertText(updated)
 
     def refresh_yaml_parameters(self, *_):
         from .ecmc_structured_yaml import scalar_rows
@@ -488,6 +541,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.current = path
         self.editor.setEnabled(True)
         self.refresh_yaml_parameters()
+        self.refresh_plant_parameters()
         self.path_label.setText(str(path) + (" • unsaved" if self.buffers[path] != self.saved[path] else ""))
         block = self.editor.document().findBlockByNumber(max(0, line - 1))
         if block.isValid():
