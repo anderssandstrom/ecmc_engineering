@@ -9,7 +9,7 @@ TOOLS = Path(__file__).resolve().parents[1] / "ecmc_cfg_tool"
 sys.path.insert(0, str(TOOLS))
 from qt_compat import QtCore, QtGui, QtWidgets
 from . import ecmc_project_backend as core
-from .ecmc_project_compare import compare_inventory
+from .ecmc_project_compare import compare_inventory, compare_startup_parameters
 from .ecmc_object_editor_qt import ObjectEditingMixin, OBJECT_ROLE, ROW_ROLE
 from .ecmc_ioc_project import create_ioc_project, parameters_path
 from .ecmc_simulation_qt import (SimulationConsole, SimulationOptionsDialog,
@@ -908,7 +908,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         dialog.resize(900, 460)
         layout = QtWidgets.QVBoxLayout(dialog)
         note = QtWidgets.QLabel(
-            "{} — {}. Read-only comparison of explicit object IDs. "
+            "{} — {}. Read-only comparison of explicit startup parameters and object IDs. "
             "Not discovered does not prove absence; names/types are indicative only. "
             "Implicit IDs, YAML-only values, axis groups and additional masters require manual verification."
             .format(mode, snapshot.get("prefix", "")))
@@ -919,7 +919,8 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         table.setRootIsDecorated(False)
         table.setHeaderLabels(["Object", "ID", "Configured", "Discovered", "Result"])
         layout.addWidget(table)
-        rows = compare_inventory(self.all_objects(), snapshot)
+        objects = self.all_objects()
+        rows = compare_startup_parameters(objects, snapshot) + compare_inventory(objects, snapshot)
         for result in rows:
             item = QtWidgets.QTreeWidgetItem(table, [result.group, result.identifier,
                 result.configured, result.discovered, result.status])
