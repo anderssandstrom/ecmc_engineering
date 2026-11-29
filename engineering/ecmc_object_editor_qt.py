@@ -759,12 +759,11 @@ class ObjectEditingMixin:
                 widget = SdoBrowserWindow(values[0], values[2], values[1])
                 title = "SDO {}:{}".format(values[2], values[1])
             else:
-                from ecmc_ioc_navigator import IocNavigator
                 self.online_prefix = values[0]
-                widget = IocNavigator(prefix=values[0], ssh_host=default_host)
+                widget = self.open_ioc_workspace(values[0], default_host)
                 action = {"axis": "_open_axis_config", "controller": "_open_controller", "motion": "_open_motion", "iso230": "_open_iso230"}[tool]
                 getattr(widget, action)({"id": values[1]})
-                title = "{} / axis {}".format(values[0], values[1])
+                return
         except Exception as exc:
             self.error(exc)
             return
