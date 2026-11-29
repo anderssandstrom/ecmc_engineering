@@ -70,6 +70,9 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.populate_add_menu(menu)
         add.setMenu(menu)
         toolbar.addWidget(add)
+        overview = QtWidgets.QPushButton("Overview")
+        overview.clicked.connect(self.open_project_overview)
+        toolbar.addWidget(overview)
         toolbar.addStretch()
         simulate = QtWidgets.QPushButton("Simulate")
         simulate.setToolTip("Choose simulation options and run the current project as SIMIOC")
@@ -776,6 +779,113 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.open_ioc_workspace(prefix_text, host_text, demo=use_demo)
         except Exception as exc:
             self.error(exc)
+
+    def project_overview_data(self):
+        """Read existing inventory only; never initiate EPICS discovery here."""
+        groups = (("EtherCAT slaves", "slave", "hardware"),
+                  ("Motion axes", "axis", "axes"),
+                  ("PLCs", "plc", "plcs"),
+                  ("State machines", "state_machine", "state_machines"),
+                  ("Axis groups", "axis_group", "axis_groups"))
+        objects = self.all_objects() if self.model else []
+        prefix = self.project_online_prefix().strip().rstrip(":")
+        host = self.project_online_host().strip()
+        workspaces = []
+        for index in range(1, self.tabs.count()):
+            widget = self.tabs.widget(index)
+            key = getattr(widget, "_engineering_connection_key", None)
+            if not key or key[:2] != (prefix, host) or getattr(widget, "_closing", False):
+                continue
+            snapshot = getattr(widget, "_snapshot", {})
+            current = (snapshot.get("prefix") == prefix
+                       and widget._prefix() == prefix
+                       and widget.refresh_btn.isEnabled())
+            workspaces.append((widget, key[2], snapshot if current else None))
+        counts = [(label, sum(obj.kind == kind for obj in objects), field)
+                  for label, kind, field in groups]
+        return prefix, host, counts, workspaces
+
+    def open_project_overview(self):
+        if not self.startup:
+            self.statusBar().showMessage("Open a project first", 5000)
+            return
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Project / IOC Overview")
+        layout = QtWidgets.QVBoxLayout(dialog)
+        target = QtWidgets.QLabel()
+        target.setTextFormat(QtCore.Qt.PlainText)
+        layout.addWidget(target)
+        connection = QtWidgets.QComboBox()
+        layout.addWidget(connection)
+        table = QtWidgets.QTreeWidget()
+        table.setHeaderLabels(["Object type", "Configured", "Discovered"])
+        table.setRootIsDecorated(False)
+        table.setMinimumWidth(440)
+        layout.addWidget(table)
+        note = QtWidgets.QLabel("Counts only, not a configuration match. Runtime inventory is the last discovery; no extra PV monitoring.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        row = QtWidgets.QHBoxLayout()
+        details = QtWidgets.QPushButton("Open IOC Overview")
+        refresh = QtWidgets.QPushButton("Refresh view")
+        connect = QtWidgets.QPushButton("Connect…")
+        close = QtWidgets.QPushButton("Close")
+        for button in (details, refresh, connect, close):
+            row.addWidget(button)
+        layout.addLayout(row)
+        state = {"workspaces": [], "counts": []}
+
+        def render():
+            index = connection.currentIndex()
+            entry = state["workspaces"][index] if 0 <= index < len(state["workspaces"]) else None
+            snapshot = entry[2] if entry else None
+            table.clear()
+            for label, configured, field in state["counts"]:
+                discovered = str(len(snapshot.get(field, []))) if snapshot is not None and field in snapshot else "—"
+                QtWidgets.QTreeWidgetItem(table, [label, str(configured), discovered])
+            details.setEnabled(snapshot is not None)
+
+        def reload():
+            try:
+                if self.rebuild_timer.isActive():
+                    self.rebuild_timer.stop()
+                    self.rebuild()
+                prefix, host, counts, workspaces = self.project_overview_data()
+            except (OSError, UnicodeError) as exc:
+                self.error(exc)
+                return
+            target.setText("IOC: " + prefix + ("  |  Host: " + host if host else ""))
+            state.update(workspaces=workspaces, counts=counts)
+            connection.blockSignals(True)
+            connection.clear()
+            for _, mode, snapshot in workspaces:
+                connection.addItem(mode + (" — inventory available" if snapshot is not None else " — refresh required"))
+            if not workspaces:
+                connection.addItem("No matching IOC workspace")
+            connection.blockSignals(False)
+            render()
+
+        def open_details():
+            index = connection.currentIndex()
+            if not 0 <= index < len(state["workspaces"]):
+                return
+            navigator, _, _ = state["workspaces"][index]
+            _, _, _, current = self.project_overview_data()
+            if not any(widget is navigator and snapshot is not None for widget, _, snapshot in current):
+                reload()
+                return
+            self.tabs.setCurrentWidget(navigator)
+            navigator._open_ioc_dashboard()
+            dialog.accept()
+
+        connection.currentIndexChanged.connect(render)
+        refresh.clicked.connect(reload)
+        details.clicked.connect(open_details)
+        connect.clicked.connect(lambda: (dialog.accept(), self.open_online()))
+        close.clicked.connect(dialog.reject)
+        reload()
+        dialog.exec()
+        dialog.deleteLater()
 
     def open_ioc_workspace(self, prefix, host="", demo=False):
         """Reuse an existing live tab only for the exact connection/session."""
