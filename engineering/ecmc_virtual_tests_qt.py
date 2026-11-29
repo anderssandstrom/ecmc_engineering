@@ -30,6 +30,15 @@ class VirtualTestsPanel(QtWidgets.QWidget):
         self.image = QtWidgets.QLineEdit("ecmc-dev:local")
         form = QtWidgets.QFormLayout()
         form.addRow("Prebuilt simulation image", self.image)
+        self.motion_case = QtWidgets.QLineEdit()
+        self.motion_case.setPlaceholderText("Optional case names, comma separated")
+        form.addRow("Motion cases", self.motion_case)
+        self.slit_case = QtWidgets.QLineEdit()
+        self.slit_case.setPlaceholderText("Optional case groups, comma separated")
+        form.addRow("Slit cases", self.slit_case)
+        self.slit_loop = QtWidgets.QComboBox()
+        self.slit_loop.addItems(["both", "open", "closed"])
+        form.addRow("Slit loop", self.slit_loop)
         layout.addLayout(form)
         self.confirm = QtWidgets.QCheckBox("Local CA ports are reserved for these simulation fixtures")
         layout.addWidget(self.confirm)
@@ -62,7 +71,7 @@ class VirtualTestsPanel(QtWidgets.QWidget):
     def set_running(self, running):
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
-        for widget in [self.image, self.confirm, *self.suites.values()]:
+        for widget in [self.image, self.confirm, self.motion_case, self.slit_case, self.slit_loop, *self.suites.values()]:
             widget.setEnabled(not running)
 
     def start(self):
@@ -83,6 +92,14 @@ class VirtualTestsPanel(QtWidgets.QWidget):
                 "--prebuilt", "--image", self.image.text().strip()]
         for suite in suites:
             argv.extend(("--suite", suite))
+        for suite, field, option in (("motion", self.motion_case, "--motion-case"),
+                                     ("slit", self.slit_case, "--slit-case")):
+            if suite in suites:
+                for case in field.text().split(","):
+                    if case.strip():
+                        argv.extend((option, case.strip()))
+        if "slit" in suites:
+            argv.extend(("--slit-loop", self.slit_loop.currentText()))
         self.output.clear()
         self.status.setText("Running selected suites")
         self.set_running(True)
