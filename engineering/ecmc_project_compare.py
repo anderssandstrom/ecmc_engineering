@@ -141,3 +141,60 @@ def compare_startup_parameters(objects, snapshot):
                 str(configured) + suffix, str(actual) + suffix if actual_number is not None else "—",
                 status, obj.source, obj.line))
     return rows
+
+
+def compare_axis_parameters(yaml_text, macros, snapshot, source=None):
+    """Compare explicit scalar YAML settings only; never evaluate expressions or write."""
+    from . import ecmc_project_backend as core
+    from collections import Counter
+    import math
+    # Reuse cfg_tool's unit conversion rules rather than inventing a second model.
+    import ecmc_parameter_conversion as units
+    entries = [e for e in core._parse_simple_yaml_paths(yaml_text) if e.value is not None]
+    counts = Counter(e.path for e in entries)
+    expected = {e.path: core._normalize_value(core._expand_text_macros(e.value, macros))
+                for e in entries if counts[e.path] == 1}
+    raw = (snapshot or {}).get("raw_values", {})
+    conversion = (snapshot or {}).get("conversion", {})
+    rows = []
+    for e in entries:
+        path = e.path
+        value = expected.get(path, "")
+        canonical = units.REVERSE.get(path, path)
+        actual = raw.get(canonical)
+        display = str(actual) if actual is not None else "—"
+        if counts[path] != 1 or (canonical != path and canonical in expected) or (path in units.ALIASES and units.ALIASES[path] in expected):
+            status = "Ambiguous parameter"
+        elif not value or "$" in value or "{{" in value or value.startswith(("<", "[", "{", "*", "&", "|", ">")) or value.lower() in ("null", "~"):
+            status = "Unresolved / unsupported value"
+        elif actual is None:
+            status = "Readback unavailable"
+        else:
+            target = value
+            try:
+                if path in units.REVERSE:
+                    group = canonical.rsplit(".", 1)[0]
+                    kp = None
+                    if canonical in units.PID:
+                        kp = expected.get(group + ".Kp")
+                        if kp is None or counts[group + ".Kp"] != 1:
+                            raise ValueError("Explicit configured Kp required")
+                    if "rate_error" in conversion:
+                        raise ValueError("Rate unavailable")
+                    target = units.to_runtime(path, value, conversion.get("rate"), kp)
+                    display = units.from_runtime(path, actual, conversion.get("rate"),
+                                                 raw.get(group + ".Kp"))
+                def scalar(v):
+                    v = str(v).strip()
+                    return {"true": "1", "false": "0"}.get(v.lower(), v)
+                left, right = scalar(target), scalar(actual)
+                a, b = _decimal(left), _decimal(right)
+                match = (math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=1e-12)
+                         if a is not None and b is not None and math.isfinite(float(a)) and math.isfinite(float(b))
+                         else left == right)
+                status = "Match" if match else "Difference"
+            except (ValueError, TypeError, OverflowError):
+                status = "Conversion unavailable"
+        configured = e.value if value == core._normalize_value(e.value) or not value else e.value + " → " + value
+        rows.append(Difference("Axis parameters", path, configured, display, status, source, e.line))
+    return rows
