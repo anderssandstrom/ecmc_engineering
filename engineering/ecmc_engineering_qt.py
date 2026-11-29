@@ -382,6 +382,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         if parameter_text is not None:
             self.buffers[parameters] = parameter_text
         self.saved = dict(self.buffers)
+        self.online_prefix = "IOC:ECMC"
         self.online_host = ""
         self.problems.clear()
         self.details.clear()
@@ -732,28 +733,33 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.simulation_console = None
         console.deleteLater()
 
-    def project_online_host(self):
-        """Prefer the current parameters buffer over the session's manual host."""
+    def _project_parameter(self, key):
+        """Read a scalar parameter from the current editor buffer."""
         if self.startup:
             parameters = parameters_path(self.startup)
             if parameters and (parameters in self.buffers or parameters.exists()):
                 for entry in core._parse_simple_yaml_paths(self.source_text(parameters)):
-                    if entry.path == "ioc_host":
+                    if entry.path == key:
                         raw = (entry.value or "").strip()
                         if raw.lower() in {"", "null", "~"}:
-                            break
-                        host = core._normalize_value(raw).strip()
-                        if host:
-                            return host
-        return self.online_host
+                            return ""
+                        return core._normalize_value(raw).strip()
+        return ""
+
+    def project_online_host(self):
+        return self._project_parameter("ioc_host") or self.online_host
+
+    def project_online_prefix(self):
+        return self._project_parameter("ioc_name") or self.online_prefix
 
     def open_online(self):
-        prefix = QtWidgets.QLineEdit(self.online_prefix)
         try:
+            default_prefix = self.project_online_prefix()
             default_host = self.project_online_host()
         except (OSError, UnicodeError) as exc:
             self.error(exc)
             return
+        prefix = QtWidgets.QLineEdit(default_prefix)
         host = QtWidgets.QLineEdit(default_host)
         demo = QtWidgets.QCheckBox("Use offline sample objects")
         values = self.form("Open IOC workspace", [("IOC prefix", prefix), ("SSH host (optional)", host), ("Demo", demo)])
