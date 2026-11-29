@@ -1,5 +1,7 @@
 # ecmc Engineering
 
+Development release candidate: **0.1.0-rc.1** (source checkout; not yet published).
+
 `ecmc Engineering Studio` is a desktop tool for inspecting, validating, and editing ecmc startup projects with linked YAML, PLC, and ECMC command files.
 
 It is intended to make large startup configurations easier to understand and safer to edit.

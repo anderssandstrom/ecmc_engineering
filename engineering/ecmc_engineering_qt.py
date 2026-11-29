@@ -1456,6 +1456,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--startup", type=Path)
     args = parser.parse_args()
+    from .ecmc_crash import install
+    crash_log = install()
     app = QtWidgets.QApplication(sys.argv[:1])
     window = EngineeringWindow()
     if args.startup:

@@ -32,9 +32,45 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run pinned simulation model regressions (no IOC or build)
         run: python run_simulation_tests.py --suite offline
+      - name: Capture tested release environment
+        run: python release_manifest.py --output "${{ runner.temp }}/ecmc-release-manifest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-manifest
+          path: ${{ runner.temp }}/ecmc-release-manifest.json
       - name: Upload simulation regression reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: offline-simulation-reports
           path: test-results/simulation/
+  macos-smoke:
+    runs-on: macos-14
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize pinned submodules
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git submodule update --init --recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install host environment
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Check environment and focused offline regressions
+        run: |
+          python engineering_doctor.py
+          python -m unittest discover -s tests -p 'test_engineering_doctor.py' -v
+          python -m unittest discover -s tests -p 'test_mechanics*.py' -v
+          python -m unittest discover -s tests -p 'test_simulation_ports.py' -v
+      - name: Capture tested release environment
+        run: python release_manifest.py --output "${{ runner.temp }}/ecmc-release-manifest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-manifest
+          path: ${{ runner.temp }}/ecmc-release-manifest.json

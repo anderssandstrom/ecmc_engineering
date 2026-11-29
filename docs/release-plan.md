@@ -43,3 +43,27 @@ publication is performed.
 
 Simulation now checks local CA ports before starting the launcher or an image
 build. This check does not reserve the port and never stops another process.
+
+## Release candidate 0.1.0-rc.1
+
+Candidate version designation for the Engineering Studio application only;
+it does not change ECMC or ECMCCFG module versions. The candidate is a
+source checkout with pinned submodules, not a published binary.
+
+CI captures platform-specific environment manifests after offline tests.
+Linux runs the full suite; macOS runs focused host smoke tests. Neither job
+builds ECMC or launches a live IOC. Mechanical runtime acceptance remains
+open as documented in phase4-acceptance.md.
+
+Unexpected Python exceptions and fatal Python signals are logged locally to
+~/.ecmc-engineering/crashes (override ECMC_CRASH_DIR). Logs may contain file
+paths and exception messages; review before sharing. No automatic upload,
+restart or process termination is performed. The existing normal shutdown
+path remains responsible for stopping the simulation. After an abnormal exit,
+inspect running Podman containers and use the environment doctor before
+starting another simulation. Empty successful-session logs can be deleted
+manually.
+
+Release publication requires review of the integrated CI results and
+candidate manifest. Do not imply live IOC or mechanical acceptance from
+offline test success.
