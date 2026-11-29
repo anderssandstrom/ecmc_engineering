@@ -174,11 +174,35 @@ scaling from configuration, and general inertia/friction mechanics. Existing
 slit backlash/noise scenarios and scalar parameter editing are available, but
 are not equivalent to a general physical plant model.
 
-## Planned mechanical models
+## Experimental mechanical plant
+
+Choose **Mechanical plant (experimental)** in Start Simulation, select a schema-v1
+JSON file, and optionally select a native per-channel settings JSON. Use a
+prebuilt image with compatible native simulation records; local builds are not
+required. The pinned ecmccfg Python model runs on the host with PyEpics, using
+localhost-only CA and the SIMIOC:SIM: prefix. Do not run a separate simulator
+against the same feedback records.
+
+The examples below are illustrative, not inferred hardware settings. Copy them
+into the project's simulation directory and adapt the master/slave/channel,
+hardware descriptor, encoder scaling, native mode, travel bounds and initial
+position to the actual simulated configuration. All mechanical quantities use
+output-coordinate SI units (m for linear and rad for rotary). The mechanical
+JSON can be edited as ordinary JSON or through Studio's structured project
+plant parameter editor. Native settings remain a separate file.
+
+- `examples/mechanics/linear-el7041.json`: linear stepper, CSV, backlash and noise.
+- `examples/mechanics/rotary-el7062.json`: rotary DS402, CSP, load encoder.
+- `examples/mechanics/rotary-el7062-native.json`: matching native scaling.
+
+After the IOC has started, select the Mechanical plant tab, check native
+records, then explicitly start the plant. A successful preflight does not start
+motion or write feedback. Stop the plant before stopping the IOC; restarting
+requires a fresh preflight and matching initial encoder counter. The generic
+plant and generic one-shot feedback fault panel are not started in this mode.
+The model is experimental: offline tests do not certify live IOC timing,
+hardware-specific record availability, or physical fidelity.
 
 See [Phase 4 mechanical model implementation plan](mechanical-model-plan.md)
-for the proposed units, numerical algorithms, configuration examples, delivery
-steps and regression gates. The proposed mechanics schema is not implemented
-and is not accepted by the existing generic settings selector. Existing EL7062_OPT
-functional simulation remains available; mechanical runtime verification uses
-prebuilt IOC images without a local ECMC build.
+for the model contract and remaining runtime gates. No local ECMC build is
+needed for offline checks.

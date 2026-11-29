@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "clock": {
+    "step_s": 0.002,
+    "publish_s": 0.01,
+    "max_catch_up_steps": 5,
+    "max_input_age_s": 0.1
+  },
+  "seed": 42,
+  "axes": {
+    "rotary": {
+      "target": {
+        "master": 0,
+        "slave": 1,
+        "channel": "01",
+        "hardware": "EL7062_CSP"
+      },
+      "kind": "rotary",
+      "conversion": {
+        "output_units_per_motor_rev": 6.283185307179586
+      },
+      "drive": {
+        "mode": "csp",
+        "kp": 5,
+        "kv": 0.5,
+        "effort_max": 1,
+        "velocity_max": 2
+      },
+      "mechanics": {
+        "equivalent_inertia": 0.02,
+        "backlash_width": 0.002,
+        "friction": {
+          "viscous": 0.1,
+          "coulomb_effort": 0.01,
+          "static_effort": 0.015
+        }
+      },
+      "encoder": {
+        "location": "load",
+        "counts_per_output_unit": 166886.05360752725,
+        "counter_bits": 32,
+        "signed": false,
+        "bias": 0,
+        "noise": {
+          "distribution": "none"
+        }
+      },
+      "initial": {
+        "drive_position": 0,
+        "drive_velocity": 0,
+        "load_position": 0
+      },
+      "bounds": {
+        "position_min": -3,
+        "position_max": 3,
+        "velocity_abs": 3,
+        "acceleration_abs": 100
+      },
+      "stop": {
+        "quick_stop_effort": 0.5,
+        "on_stale": "trip"
+      }
+    }
+  }
+}
