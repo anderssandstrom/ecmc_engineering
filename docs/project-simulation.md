@@ -172,3 +172,11 @@ Remaining roadmap work includes broader verified hardware profiles, automatic
 scaling from configuration, and general inertia/friction mechanics. Existing
 slit backlash/noise scenarios and scalar parameter editing are available, but
 are not equivalent to a general physical plant model.
+
+## Planned mechanical models
+
+See [Phase 4 mechanical model implementation plan](mechanical-model-plan.md)
+for the proposed units, numerical algorithms, configuration examples, delivery
+steps and regression gates. The proposed mechanics schema is not implemented
+and is not accepted by the existing generic settings selector. EL7062_OPT remains
+deferred; runtime verification uses prebuilt IOC images without a local ECMC build.
