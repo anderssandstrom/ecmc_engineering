@@ -203,9 +203,7 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
             self.settings_browse.setEnabled(self.uses_generic_plant() or mechanical)
             self.mechanics_config.setEnabled(mechanical)
             self.mechanics_browse.setEnabled(mechanical)
-            if mechanical:
-                self.local_sources.setChecked(False)
-            self.local_sources.setEnabled(not mechanical)
+            self.local_sources.setEnabled(True)
         self.plant_source.currentIndexChanged.connect(refresh_settings)
         refresh_settings()
         if project_launcher is not None:

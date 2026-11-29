@@ -1126,6 +1126,12 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
             self.error("Cannot inspect simulation configuration: " + str(exc))
             return
         options = SimulationOptionsDialog(self, project_launcher, project_ioc_name, compatibility)
+        simulation_dir = self.startup.parent / "simulation"
+        for filename, field in (("mechanics.json", options.mechanics_config),
+                                ("native.json", options.model_settings)):
+            candidate = simulation_dir / filename
+            if candidate.is_file():
+                field.setText(str(candidate))
         if options.exec_() != QtWidgets.QDialog.Accepted:
             return
         try:

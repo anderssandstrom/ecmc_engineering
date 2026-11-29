@@ -7,11 +7,9 @@ the physical host in the project parameters.
 - Mechanical configuration: mechanics.json
 - Native plant settings: native.json
 
-The configured HW_DESC is EL7211-9014, but its hardware script sets
-ECMC_EC_HWTYPE to EL7211-0010, which is the expected discovery name.
-If the running image exposes a different HWType, use the actual discovery
-value after confirming the native CSV records match. This example assumes
-the initial simulated encoder counter is zero.
+The configured HW_DESC is EL7211-9014. Older images reported EL7211-0010;
+the mechanical transport accepts both names for this CSV PDO layout. This
+example assumes the initial simulated encoder counter is zero.
 
 The primary YAML encoder uses 1048576 counts/mm; the model uses metres,
 so the scale is 1048576000 counts/m and the conversion is 0.001 m per rev.
@@ -20,8 +18,9 @@ The CSV drive uses 8000 mm/s per 2^31 raw units; native scaling is
 position but uses a different scale; it is not the model's feedback owner.
 The plant parameters are illustrative, not measured motor/load properties.
 
-In Studio, select Simulate, choose a prebuilt image, select Mechanical plant,
-and choose the two JSON files above. Wait for IOC initialization, then Check
+In Studio, select Simulate and Mechanical plant. The two JSON files are
+prefilled when present. Choose a compatible prebuilt image, or explicitly
+select local sources to build/reuse the local module image. Wait for IOC initialization, then Check
 native records and Start plant. Do not start the generic plant as well.
 Enable M1 via online tools and initially request a small move (0.05 mm,
 0.1 mm/s). The mechanical travel bounds are +/-1 mm. The original axis
@@ -43,5 +42,4 @@ unset EPICS_CA_NAME_SERVERS
 ```
 
 Only after a successful check, run the same command without
---mechanics-check (or start the plant from Studio, not both). No build
-is required. Runtime success depends on the selected image and CA timing.
+--mechanics-check (or start the plant from Studio, not both). A compatible prebuilt image requires no build. Runtime success depends on the selected image and CA timing.

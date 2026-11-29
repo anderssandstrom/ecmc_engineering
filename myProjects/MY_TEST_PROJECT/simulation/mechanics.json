@@ -13,7 +13,7 @@
         "master": 0,
         "slave": 0,
         "channel": "01",
-        "hardware": "EL7211-0010"
+        "hardware": "EL7211-9014"
       },
       "kind": "linear",
       "conversion": {

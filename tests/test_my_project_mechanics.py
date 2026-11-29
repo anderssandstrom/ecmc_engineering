@@ -20,7 +20,8 @@ from ioc import Slave
 p = root/'myProjects/MY_TEST_PROJECT/simulation'
 cfg = loads((p/'mechanics.json').read_text())
 settings = json.loads((p/'native.json').read_text())
-key, slave, channel, module, options = plan(cfg,[Slave(0,0,'EL7211-0010')],settings)[0]
+for hw in ('EL7211-9014', 'EL7211-0010'):
+    key, slave, channel, module, options = plan(cfg,[Slave(0,0,hw)],settings)[0]
 a = Adapter(cfg,key,module,options,0)
 assert channel == '01'
 assert abs(cfg.axes[key]['encoder']['counts_per_output_unit'] * .001 - 1048576) < 1e-6

@@ -91,7 +91,10 @@ class MechanicalPanel(QtWidgets.QWidget):
         self.refresh()
 
     def read_output(self):
-        self.output.appendPlainText(bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace"))
+        output = bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
+        self.output.appendPlainText(output)
+        if "Mechanical plant active:" in output and not self.checking:
+            self.status.setText("Plant active — feedback worker ready")
 
     def finished(self, code, exit_status):
         self.read_output()
