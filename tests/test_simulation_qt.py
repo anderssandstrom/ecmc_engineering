@@ -268,6 +268,7 @@ class SimulationTests(unittest.TestCase):
         with patch.dict(os.environ, {'EPICS_CA_ADDR_LIST': 'physical-controller', 'ETHERCAT_HOST': 'physical-controller'}):
             environment = simulation_online_environment()
             self.assertEqual(environment.value('EPICS_CA_ADDR_LIST'), '127.0.0.1')
+            self.assertEqual(environment.value('ECMC_ONLINE_SESSION'), 'simulation')
             self.assertEqual(environment.value('EPICS_CA_AUTO_ADDR_LIST'), 'NO')
             self.assertEqual(environment.value('EPICS_CA_SERVER_PORT'), '5064')
             self.assertFalse(environment.contains('ETHERCAT_HOST'))
@@ -283,6 +284,7 @@ class SimulationTests(unittest.TestCase):
             self.assertEqual(program, 'bash')
             self.assertTrue(arguments[0].endswith('/ecmc_cfg_tool/start_ioc.sh'))
             self.assertEqual(arguments[1:], ['SIMIOC'])
+            self.assertEqual(environment.value('ECMC_ONLINE_SESSION'), 'simulation')
             self.assertEqual(environment.value('EPICS_CA_ADDR_LIST'), '127.0.0.1')
 
 
