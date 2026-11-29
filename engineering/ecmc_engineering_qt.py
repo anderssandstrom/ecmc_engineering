@@ -111,7 +111,7 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         open_menu.addAction("Open Startup File…", self.open_dialog)
         open_button.setMenu(open_menu)
         toolbar.addWidget(open_button)
-        for label, callback in [("Save All", self.save_all), ("Validate", self.validate)]:
+        for label, callback in [("Save All", self.save_all), ("Validate", self.validate), ("Deployment review…", self.review_deployment)]:
             button = QtWidgets.QPushButton(label)
             button.clicked.connect(callback)
             toolbar.addWidget(button)
@@ -840,6 +840,64 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         self.tree.blockSignals(False)
         self.show_properties(self.object_for_item())
         self.filter_objects()
+
+    def review_deployment(self):
+        """Review current sources and validation; never contact or restart an IOC."""
+        import difflib
+        if not self.startup:
+            self.error("Open an IOC project first.")
+            return
+        try:
+            result = core.validate_project(self.startup, self.buffers[self.startup],
+                                           self.inventory, self.buffers)
+            prefix = self.project_online_prefix()
+            host = self.project_online_host()
+        except Exception as exc:
+            self.error(exc)
+            return
+        dirty = [(path, value) for path, value in self.buffers.items()
+                 if value != self.saved[path]]
+        errors = [issue for issue in result.issues if issue.severity.lower() == "error"]
+        warnings = [issue for issue in result.issues if issue.severity.lower() != "error"]
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Deployment review — offline only")
+        dialog.resize(850, 620)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        summary = QtWidgets.QLabel(
+            f"Configured target: {prefix} @ {host or '(host unspecified)'}\\n"
+            f"Unsaved files: {len(dirty)}   Errors: {len(errors)}   Other issues: {len(warnings)}\\n"
+            "This review does not transfer files, restart an IOC or write live PVs.")
+        summary.setTextFormat(QtCore.Qt.PlainText)
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        views = QtWidgets.QTabWidget()
+        issues = QtWidgets.QPlainTextEdit()
+        issues.setReadOnly(True)
+        issues.setPlainText("\\n".join(
+            f"{i.severity}: {i.source}:{i.line}: {i.message}" for i in result.issues)
+            or "No issues reported by the offline validator.")
+        views.addTab(issues, "Validation")
+        changes = QtWidgets.QPlainTextEdit()
+        changes.setReadOnly(True)
+        changes.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+        changes.setPlainText("\\n".join("".join(difflib.unified_diff(
+            (self.saved[path] or "").splitlines(keepends=True), value.splitlines(keepends=True),
+            fromfile=str(path) + " (saved)", tofile=str(path) + " (edited)"))
+            for path, value in dirty) or "No unsaved changes in the current editor buffers.")
+        views.addTab(changes, "Unsaved changes")
+        layout.addWidget(views)
+        acknowledge = QtWidgets.QCheckBox("I have reviewed the validation issues and source changes")
+        layout.addWidget(acknowledge)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+        save = buttons.addButton("Save reviewed local files", QtWidgets.QDialogButtonBox.AcceptRole)
+        save.setEnabled(False)
+        acknowledge.toggled.connect(lambda checked: save.setEnabled(
+            bool(checked and dirty and not errors)))
+        buttons.rejected.connect(dialog.reject)
+        save.clicked.connect(dialog.accept)
+        layout.addWidget(buttons)
+        if dialog.exec() == QtWidgets.QDialog.Accepted and dirty and not errors and acknowledge.isChecked():
+            self.save_all()
 
     def validate(self):
         if not self.startup:
