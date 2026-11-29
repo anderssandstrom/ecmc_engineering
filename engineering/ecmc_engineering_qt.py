@@ -552,7 +552,30 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                     getattr(nav, action)({"id": axis_id}, prefix=prefix)
             except Exception as exc:
                 self.error(exc)
-        panel = CommissioningPanel(prefix, axis_id, obj.title, launch)
+        def diagnostics():
+            from .ecmc_commissioning_diagnostics import suggest
+            matches = []
+            for index in range(1, self.tabs.count()):
+                nav = self.tabs.widget(index)
+                key = getattr(nav, "_engineering_connection_key", None)
+                if (key and key[:2] == (prefix, host) and key[2] != "DEMO"
+                        and not getattr(nav, "_closing", False)
+                        and nav._snapshot.get("prefix") == prefix
+                        and nav._prefix() == prefix and nav.refresh_btn.isEnabled()):
+                    matches.append(nav)
+            if len(matches) != 1:
+                return ["No unambiguous matching IOC discovery. Open IOC Navigator first."]
+            nav = matches[0]
+            axes, hardware = [], []
+            for item, kind, names in nav._health_items():
+                data = item.data(0, nav.DATA_ROLE) or {}
+                status = item.text(4)
+                if kind == "axis" and str(data.get("id")) == axis_id:
+                    axes.append(status)
+                elif kind == "hardware":
+                    hardware.append((str(data.get("id", "?")), status))
+            return suggest(axes, hardware)
+        panel = CommissioningPanel(prefix, axis_id, obj.title, launch, diagnostics=diagnostics)
         self.tabs.setCurrentIndex(self.tabs.addTab(panel, "Commission: " + prefix + ":" + axis_id))
 
     def toggle_problems(self, expanded):
