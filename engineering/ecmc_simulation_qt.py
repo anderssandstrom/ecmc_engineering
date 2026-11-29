@@ -71,6 +71,15 @@ def project_simulation_command(startup, repository, image="ecmc-dev:local", loca
     return command
 
 
+def project_plant_inventory(launcher):
+    """Inspect the standard plant layout without importing project code."""
+    root = Path(launcher).parent
+    roles = (("run.py", "Launcher"), ("config.json", "IOC connection metadata"),
+             ("prepare.py", "Configuration staging"), ("plant.py", "Coupled plant"),
+             ("check.py", "Acceptance checks"), ("README.md", "Model documentation"))
+    return [(name, role, (root / name).is_file()) for name, role in roles]
+
+
 class SimulationOptionsDialog(QtWidgets.QDialog):
     def __init__(self, parent=None, project_launcher=None, project_ioc_name=None):
         super().__init__(parent)
@@ -102,6 +111,19 @@ class SimulationOptionsDialog(QtWidgets.QDialog):
                 .format(project_launcher))
             detected.setWordWrap(True)
             layout.addRow(detected)
+            self.plant_inventory = QtWidgets.QTreeWidget()
+            self.plant_inventory.setRootIsDecorated(False)
+            self.plant_inventory.setHeaderLabels(["Project plant file", "Purpose", "Status"])
+            for filename, role, present in project_plant_inventory(project_launcher):
+                QtWidgets.QTreeWidgetItem(self.plant_inventory, [
+                    filename, role, "Present" if present else "Optional — absent"])
+            self.plant_inventory.setMaximumHeight(170)
+            self.plant_inventory.resizeColumnToContents(0)
+            self.plant_inventory.resizeColumnToContents(1)
+            layout.addRow(self.plant_inventory)
+            self.plant_source.currentIndexChanged.connect(
+                lambda *_: self.plant_inventory.setVisible(self.uses_project_plant()))
+            self.plant_inventory.setVisible(self.uses_project_plant())
         hint = QtWidgets.QLabel(
             "The first local-source launch may take several minutes while the modules are compiled. "
             "Unchanged sources reuse the cached image. Disable local sources to use a prebuilt image.")
