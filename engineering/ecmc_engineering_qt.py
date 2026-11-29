@@ -131,6 +131,9 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
         simulate.setToolTip("Choose simulation options and run the current project as SIMIOC")
         simulate.clicked.connect(self.simulate_project)
         toolbar.addWidget(simulate)
+        virtual_tests = QtWidgets.QPushButton("Simulation tests…")
+        virtual_tests.clicked.connect(self.open_virtual_tests)
+        toolbar.addWidget(virtual_tests)
         online = QtWidgets.QPushButton("Connect / Demo…")
         online.clicked.connect(self.open_online)
         toolbar.addWidget(online)
@@ -1014,7 +1017,25 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
     def add_slave(self):
         self.add_object("slave")
 
+    def open_virtual_tests(self):
+        from .ecmc_virtual_tests_qt import VirtualTestsPanel
+        for index in range(1, self.tabs.count()):
+            widget = self.tabs.widget(index)
+            if isinstance(widget, VirtualTestsPanel):
+                self.tabs.setCurrentIndex(index)
+                return
+        panel = VirtualTestsPanel(Path(__file__).resolve().parents[1],
+                                  lambda: self.simulation_console is not None
+                                  and self.simulation_console.is_running())
+        self.tabs.setCurrentIndex(self.tabs.addTab(panel, "Virtual commissioning tests"))
+
     def simulate_project(self):
+        from .ecmc_virtual_tests_qt import VirtualTestsPanel
+        for index in range(1, self.tabs.count()):
+            widget = self.tabs.widget(index)
+            if isinstance(widget, VirtualTestsPanel) and widget.is_running():
+                self.error("Stop the virtual commissioning tests before starting a simulation.")
+                return
         if self.simulation_console is not None and self.simulation_console.is_running():
             self.tabs.setCurrentWidget(self.simulation_console)
             self.statusBar().showMessage("A simulation is already running. Stop it before starting another project.")
