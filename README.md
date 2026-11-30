@@ -150,6 +150,19 @@ Its startup timeout defaults to 15 minutes. Override it with
 `--inventory-startup-timeout SECONDS`. Motion and slit keep their separate
 `--startup-timeout` setting.
 
+To run the motion checks manually, leave `./start_motion_sim.sh` running
+in one terminal. After the IOC starts, run this from the engineering root
+in a second terminal on the same host:
+
+```sh
+./start_motion_sim.check
+./start_motion_sim.check --case csp --case plc
+```
+
+The checker uses localhost CA on port 5064, even if the shell has other
+CA settings. If it cannot read `SIMMOTION:MCU-Cfg-Sim-Mode`, check that
+startup completed and that another simulator is not using port 5064.
+
 The runner's failure and shutdown paths can be checked without Podman or
 an IOC:
 
