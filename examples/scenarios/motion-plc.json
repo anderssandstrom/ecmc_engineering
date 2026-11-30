@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "image": "localhost/ecmc-dev:local",
+  "suites": ["motion"],
+  "motion_cases": ["csp", "plc", "group-sequence", "motor-record-plc"],
+  "slit_cases": [],
+  "slit_loop": "both"
+}

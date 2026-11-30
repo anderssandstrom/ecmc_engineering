@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "clock": {
+    "step_s": 0.002,
+    "publish_s": 0.01,
+    "max_catch_up_steps": 5,
+    "max_input_age_s": 0.1
+  },
+  "seed": 42,
+  "axes": {
+    "slide": {
+      "target": {
+        "master": 0,
+        "slave": 14,
+        "channel": "01",
+        "hardware": "EL7041"
+      },
+      "kind": "linear",
+      "conversion": {
+        "output_units_per_motor_rev": 0.005
+      },
+      "drive": {
+        "mode": "csv",
+        "kv": 50,
+        "effort_max": 20,
+        "velocity_max": 0.02
+      },
+      "mechanics": {
+        "equivalent_inertia": 2,
+        "backlash_width": 0.0001,
+        "friction": {
+          "viscous": 5,
+          "coulomb_effort": 0.1,
+          "static_effort": 0.15
+        }
+      },
+      "encoder": {
+        "location": "load",
+        "counts_per_output_unit": 2560000,
+        "counter_bits": 16,
+        "signed": false,
+        "bias": 0,
+        "noise": {
+          "distribution": "gaussian",
+          "sigma": 0.000001,
+          "clip_abs": 0.000004
+        }
+      },
+      "initial": {
+        "drive_position": 0,
+        "drive_velocity": 0,
+        "load_position": 0
+      },
+      "bounds": {
+        "position_min": -0.01,
+        "position_max": 0.01,
+        "velocity_abs": 0.03,
+        "acceleration_abs": 12
+      },
+      "stop": {
+        "quick_stop_effort": 5,
+        "on_stale": "trip"
+      }
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "clock": {
+    "step_s": 0.005,
+    "publish_s": 0.01,
+    "max_catch_up_steps": 20,
+    "max_input_age_s": 0.5
+  },
+  "seed": 42,
+  "axes": {
+    "M1": {
+      "target": {
+        "master": 0,
+        "slave": 0,
+        "channel": "01",
+        "hardware": "EL7211-9014"
+      },
+      "kind": "linear",
+      "conversion": {
+        "output_units_per_motor_rev": 0.001
+      },
+      "drive": {
+        "mode": "csv",
+        "kv": 15,
+        "effort_max": 0.05,
+        "velocity_max": 0.003
+      },
+      "mechanics": {
+        "equivalent_inertia": 1,
+        "backlash_width": 0,
+        "friction": {
+          "viscous": 0.1,
+          "coulomb_effort": 0,
+          "static_effort": 0
+        }
+      },
+      "encoder": {
+        "location": "drive",
+        "counts_per_output_unit": 1048576000,
+        "counter_bits": 32,
+        "signed": false,
+        "bias": 0,
+        "noise": {
+          "distribution": "none"
+        }
+      },
+      "initial": {
+        "drive_position": 0,
+        "drive_velocity": 0,
+        "load_position": 0
+      },
+      "bounds": {
+        "position_min": -0.001,
+        "position_max": 0.001,
+        "velocity_abs": 0.004,
+        "acceleration_abs": 0.1
+      },
+      "stop": {
+        "quick_stop_effort": 0.05,
+        "on_stale": "trip"
+      }
+    }
+  }
+}

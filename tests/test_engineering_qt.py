@@ -16,7 +16,7 @@ from engineering.ecmc_engineering_qt import EngineeringWindow, QtCore, QtWidgets
 from engineering.ecmc_object_editor_qt import ObjectDialog, OBJECT_ROLE
 from engineering.ecmc_project_commands import read_values, render_command, replace_line, OBJECT_TYPES
 from engineering.ecmc_ioc_project import create_ioc_project
-from engineering import ecmc_engineering_studio as core
+from engineering import ecmc_project_backend as core
 
 
 class DialogTests(unittest.TestCase):
@@ -91,6 +91,11 @@ class ObjectWorkflowTests(unittest.TestCase):
         cls.window = EngineeringWindow()
 
     def setUp(self):
+        while self.window.tabs.count() > 1:
+            widget = self.window.tabs.widget(1)
+            self.window.tabs.removeTab(1)
+            widget.close()
+            widget.deleteLater()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = (Path(self.temp.name) / "startup.cmd").resolve()
@@ -205,6 +210,86 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         with self.assertRaisesRegex(ValueError, 'CH_ID'):
             w.check_object_values('component', {'COMP': 'Motor-Generic-2Phase-Stepper', 'CH_ID': '0'})
 
+    def test_slave_entry_suggestions_preserve_macro(self):
+        w = self.window
+        with patch.dict(w.inventory.hardware_entries, {
+            'EL7041-0052': {'positionActual'}, 'EL1008': {'binaryInput01'}
+        }):
+            dialog = ObjectDialog(w, 'ecdataitem', {
+                'STRT_ENTRY_S_ID': '0', 'STRT_ENTRY_NAME': '${ENTRY}'
+            })
+            try:
+                entry = dialog.findChild(QtWidgets.QComboBox, 'field_STRT_ENTRY_NAME')
+                slave = dialog.findChild(QtWidgets.QComboBox, 'field_STRT_ENTRY_S_ID')
+                self.assertIsNotNone(entry)
+                self.assertIn('positionActual', [entry.itemText(i) for i in range(entry.count())])
+                slave.setCurrentText('1')
+                self.assertIn('binaryInput01', [entry.itemText(i) for i in range(entry.count())])
+                self.assertNotIn('positionActual', [entry.itemText(i) for i in range(entry.count())])
+                self.assertEqual(entry.currentText(), '${ENTRY}')
+                slave.setCurrentText('${SLAVE}')
+                self.assertEqual(entry.count(), 1)
+                self.assertEqual(entry.currentText(), '${ENTRY}')
+            finally:
+                dialog.deleteLater()
+
+    def test_component_suggestions_follow_hardware_and_preserve_channel(self):
+        w = self.window
+        from types import SimpleNamespace
+        definitions = {
+            'Stepper': SimpleNamespace(comp_type='motor'),
+            'Encoder': SimpleNamespace(comp_type='encoder'),
+        }
+        support = {
+            'Drive': {'motor': SimpleNamespace(channel_count=2, supported_macros=set())},
+            'Reader': {'encoder': SimpleNamespace(channel_count=4, supported_macros=set())},
+        }
+        with patch.dict(w.inventory.component_definitions, definitions, clear=True), patch.dict(w.inventory.component_support, support, clear=True):
+            dialog = ObjectDialog(w, 'component', {
+                'EC_COMP_TYPE': 'Drive', 'COMP': 'Stepper', 'CH_ID': '${CH}'
+            })
+            try:
+                comp = dialog.findChild(QtWidgets.QComboBox, 'field_COMP')
+                hw = dialog.findChild(QtWidgets.QComboBox, 'field_EC_COMP_TYPE')
+                ch = dialog.findChild(QtWidgets.QComboBox, 'field_CH_ID')
+                self.assertEqual([comp.itemText(i) for i in range(comp.count())], ['', 'Stepper'])
+                self.assertEqual([ch.itemText(i) for i in range(ch.count())], ['', '1', '2'])
+                hw.setCurrentText('Reader')
+                self.assertEqual([comp.itemText(i) for i in range(comp.count())], ['', 'Encoder'])
+                self.assertEqual(comp.currentText(), 'Stepper')
+                comp.setCurrentText('Encoder')
+                self.assertEqual([ch.itemText(i) for i in range(ch.count())], ['', '1', '2', '3', '4'])
+                self.assertEqual(ch.currentText(), '${CH}')
+            finally:
+                dialog.deleteLater()
+
+    def test_axis_hardware_suggestions(self):
+        w = self.window
+        with patch.dict(w.inventory.hardware_entries, {
+            'EL7041-0052': {'velocitySetpoint01', 'positionActual01', 'positionActual01_2'},
+            'EL1008': {'binaryInput01', 'binaryInput02'}
+        }, clear=True):
+            dialog = ObjectDialog(w, 'axis', {
+                'FILE': './axis.yaml', 'DRV_SID': '0', 'ENC_SID': '0',
+                'DRV_CH': '01', 'ENC_CH': '${CHANNEL}', 'LIMIT_FWD': '${LIMIT}'
+            })
+            try:
+                def choices(key):
+                    widget = dialog.findChild(QtWidgets.QComboBox, 'field_' + key)
+                    return [widget.itemText(i) for i in range(widget.count())]
+                self.assertEqual(choices('DRV_SID'), ['', '0'])
+                self.assertEqual(choices('ENC_SID'), ['', '0'])
+                self.assertEqual(choices('DRV_CH'), ['', '01'])
+                self.assertEqual(choices('ENC_CH'), ['', '01'])
+                self.assertIn('ec${ECMC_EC_MASTER_ID=0}.s1.binaryInput02', choices('LIMIT_FWD'))
+                self.assertEqual(dialog.values()['LIMIT_FWD'], '${LIMIT}')
+                self.assertEqual(dialog.values()['ENC_CH'], '${CHANNEL}')
+                dialog.findChild(QtWidgets.QComboBox, 'field_ENC_SID').setCurrentText('${ENC_SID}')
+                self.assertEqual(choices('ENC_CH'), [''])
+                self.assertEqual(dialog.values()['ENC_CH'], '${CHANNEL}')
+            finally:
+                dialog.deleteLater()
+
     def test_all_types_have_working_dialogs(self):
         for kind in OBJECT_TYPES:
             dialog = ObjectDialog(self.window, kind, self.window.initial_values(kind))
@@ -215,7 +300,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         w = self.window
         path = Path('examples/startup_local_hw_lookup.cmd').resolve()
         text = path.read_text()
-        model = __import__('ecmc_engineering_studio').build_startup_tree(path, text, w.inventory)
+        model = core.build_startup_tree(path, text, w.inventory)
         for obj in model.files[0].objects:
             if obj.kind not in OBJECT_TYPES:
                 continue
@@ -303,7 +388,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
         navigator._open_motion = Mock()
         with patch.object(w, 'form', return_value=['IOC:TEST', '7']), patch('ecmc_ioc_navigator.IocNavigator', return_value=navigator) as create:
             w.open_object_online('motion')
-            create.assert_called_once_with(prefix='IOC:TEST', ssh_host=w.online_host)
+            create.assert_called_once_with(prefix='IOC:TEST', ssh_host=w.online_host, demo=False)
             navigator._open_motion.assert_called_once_with({'id': '7'})
         self.assertIs(w.tabs.currentWidget(), navigator)
 
@@ -484,6 +569,136 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
             w.open_object_online('motion')
             self.assertEqual(create.call_args.kwargs['ssh_host'], 'c6025a-08')
 
+    def test_project_prefix_shared_by_workspace_and_axis_launch(self):
+        w = self.window
+        parameters = self.prepare_host_project()
+        self.assertEqual(w.project_online_prefix(), "HOST-TEST")
+        w.online_prefix = "OLD:IOC"
+        w.buffers[parameters] = 'ioc_name: "NEW:IOC" # edited\nioc_host: controller\n'
+        self.assertEqual(w.project_online_prefix(), "NEW:IOC")
+        navigator = QtWidgets.QWidget()
+        def workspace_form(title, fields):
+            self.assertEqual(fields[0][1].text(), "NEW:IOC")
+            self.assertEqual(fields[1][1].text(), "controller")
+            return ["NEW:IOC", "controller", True]
+        with patch.object(w, "form", side_effect=workspace_form), patch("ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_online()
+            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller", demo=True)
+        self.select("axis")
+        navigator = QtWidgets.QWidget()
+        navigator._open_motion = Mock()
+        def axis_form(title, fields):
+            self.assertEqual(fields[0][1].text(), "NEW:IOC")
+            return [fields[0][1].text(), "1"]
+        with patch.object(w, "form", side_effect=axis_form), patch("ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_object_online("motion")
+            create.assert_called_once_with(prefix="NEW:IOC", ssh_host="controller", demo=False)
+            navigator._open_motion.assert_called_once_with({"id": "1"})
+        w.load_project(self.path, confirm=False)
+        self.assertEqual(w.project_online_prefix(), "IOC:ECMC")
+        self.assertEqual(w.project_online_host(), "")
+
+    def test_workspace_reuse_and_session_isolation(self):
+        w = self.window
+        count = w.tabs.count()
+        with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": ""}), patch(
+                "ecmc_ioc_navigator.IocNavigator",
+                side_effect=lambda **kw: QtWidgets.QWidget()) as create:
+            live = w.open_ioc_workspace("IOC:REUSE", "host")
+            self.assertIs(w.open_ioc_workspace(" IOC:REUSE: ", " host "), live)
+            self.assertIs(w.tabs.currentWidget(), live)
+            other_host = w.open_ioc_workspace("IOC:REUSE", "other")
+            other_ioc = w.open_ioc_workspace("IOC:OTHER", "host")
+            demo = w.open_ioc_workspace("IOC:REUSE", "host", demo=True)
+            with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": "simulation"}):
+                sim = w.open_ioc_workspace("IOC:REUSE", "host")
+                self.assertIs(w.open_ioc_workspace("IOC:REUSE", "host"), sim)
+                self.assertIs(w.open_ioc_workspace("IOC:REUSE", "host", demo=True), demo)
+            self.assertEqual(len({id(x) for x in (live, other_host, other_ioc, demo, sim)}), 5)
+            self.assertEqual(create.call_count, 5)
+            self.assertEqual(w.tabs.count(), count + 5)
+            live._closing = True
+            self.assertIsNot(w.open_ioc_workspace("IOC:REUSE", "host"), live)
+            self.assertEqual(create.call_count, 6)
+
+    def test_object_tools_reuse_existing_workspace(self):
+        w = self.window
+        self.select("axis")
+        navigator = QtWidgets.QWidget()
+        navigator._open_motion = Mock()
+        navigator._open_axis_config = Mock()
+        with patch.dict(os.environ, {"ECMC_ONLINE_SESSION": ""}), patch(
+                "ecmc_ioc_navigator.IocNavigator", return_value=navigator) as create:
+            w.open_ioc_workspace("IOC:REUSE", "")
+            count = w.tabs.count()
+            with patch.object(w, "form", return_value=["IOC:REUSE", "1"]):
+                w.open_object_online("motion")
+            with patch.object(w, "form", return_value=["IOC:REUSE", "7"]):
+                w.open_object_online("axis")
+            create.assert_called_once_with(prefix="IOC:REUSE", ssh_host="", demo=False)
+            navigator._open_motion.assert_called_once_with({"id": "1"})
+            navigator._open_axis_config.assert_called_once_with({"id": "7"})
+            self.assertEqual(w.tabs.count(), count)
+            self.assertIs(w.tabs.currentWidget(), navigator)
+
+    def test_project_overview_inventory_is_scoped_and_stale_safe(self):
+        w = self.window
+        w.online_prefix = "IOC:TEST"
+        w.online_host = "host"
+        prefix, host, counts, sessions = w.project_overview_data()
+        self.assertEqual((prefix, host), ("IOC:TEST", "host"))
+        self.assertEqual(dict((field, count) for _, count, field in counts)["hardware"], 2)
+        self.assertEqual(dict((field, count) for _, count, field in counts)["axes"], 1)
+        self.assertEqual(sessions, [])
+
+        def workspace(prefix, host, mode, discovered=None, current=None, ready=True):
+            widget = QtWidgets.QWidget()
+            widget._engineering_connection_key = (prefix, host, mode)
+            widget._snapshot = {"prefix": discovered, "axes": [{"id": "1"}]} if discovered else {}
+            widget._prefix = Mock(return_value=current or prefix)
+            widget.refresh_btn = QtWidgets.QPushButton(widget)
+            widget.refresh_btn.setEnabled(ready)
+            widget._open_ioc_dashboard = Mock()
+            w.tabs.addTab(widget, mode)
+            return widget
+
+        live = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST")
+        demo = workspace("IOC:TEST", "host", "DEMO", "IOC:TEST")
+        simulation = workspace("IOC:TEST", "host", "SIMULATION", "IOC:TEST", ready=False)
+        stale = workspace("IOC:TEST", "host", "EPICS", "IOC:OLD")
+        wrong_current = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST", current="OTHER")
+        workspace("IOC:TEST", "other-host", "EPICS", "IOC:TEST")
+        workspace("OTHER", "host", "EPICS", "OTHER")
+        closing = workspace("IOC:TEST", "host", "EPICS", "IOC:TEST")
+        closing._closing = True
+        _, _, _, sessions = w.project_overview_data()
+        self.assertEqual([entry[0] for entry in sessions], [live, demo, simulation, stale, wrong_current])
+        self.assertEqual([entry[1] for entry in sessions], ["EPICS", "DEMO", "SIMULATION", "EPICS", "EPICS"])
+        self.assertEqual([entry[2] is not None for entry in sessions], [True, True, False, False, False])
+
+    def test_project_overview_opens_existing_dashboard(self):
+        w = self.window
+        widget = QtWidgets.QWidget()
+        widget._open_ioc_dashboard = Mock()
+        w.tabs.addTab(widget, "Existing IOC")
+        counts = [("Motion axes", 2, "axes"), ("PLCs", 0, "plcs")]
+        snapshot = {"axes": [{"id": "1"}]}
+        with patch.object(w, "project_overview_data", return_value=(
+                "IOC:TEST", "host", counts, [(widget, "EPICS", snapshot)])):
+            def inspect_and_open():
+                dialog = self.app.activeModalWidget()
+                table = dialog.findChild(QtWidgets.QTreeWidget)
+                self.assertEqual(table.topLevelItem(0).text(1), "2")
+                self.assertEqual(table.topLevelItem(0).text(2), "1")
+                self.assertEqual(table.topLevelItem(1).text(2), "—")
+                button = next(b for b in dialog.findChildren(QtWidgets.QPushButton)
+                              if b.text() == "Open IOC Overview")
+                button.click()
+            QtCore.QTimer.singleShot(0, inspect_and_open)
+            w.open_project_overview()
+        widget._open_ioc_dashboard.assert_called_once_with()
+        self.assertIs(w.tabs.currentWidget(), widget)
+
     def test_blank_or_missing_host_falls_back_and_project_switch_resets(self):
         w = self.window
         parameters = self.prepare_host_project()
@@ -555,7 +770,7 @@ ${SCRIPTEXEC} ${ecmccfg_DIR}loadYamlEnc.cmd "FILE=./enc.yaml, ENC_SID=${DRV_SID}
     def test_motion_starters_satisfy_ecb_schema_and_preserve_hardware_macros(self):
         schema = json.loads(Path('ecmccfg/scripts/jinja2/ecbSchema.json').read_text())
         for kind in ['axis', 'encoder']:
-            text = core.ValidatorApp._starter_file_content(None, kind)
+            text = core.starter_file_content(kind)
             issues = core._validate_ecb_yaml(Path(kind + '.yaml'), text, kind, schema)
             self.assertEqual(issues, [], [issue.message for issue in issues])
             fields = {entry.path: entry.value for entry in core._parse_simple_yaml_paths(text)}
