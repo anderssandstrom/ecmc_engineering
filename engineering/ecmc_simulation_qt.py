@@ -305,6 +305,17 @@ class SimulationConsole(QtWidgets.QWidget):
         self.ioc_shell = ioc_shell
         self.mechanical = None
         self._ioc_stop_pending = False
+        self._shutdown_stage = 0
+        self._shutdown_forced = False
+        self._shutdown_timer = QtCore.QTimer(self)
+        self._shutdown_timer.setSingleShot(True)
+        self._shutdown_timer.timeout.connect(self._escalate_shutdown)
+        self._cleanup = QtCore.QProcess(self)
+        self._cleanup.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+        self._cleanup.readyReadStandardOutput.connect(self._cleanup_output)
+        self._cleanup.errorOccurred.connect(lambda *_: self.append_output("\nContainer cleanup: "+self._cleanup.errorString()+"\n"))
+        self._container_name = (self.command[self.command.index("--container-name")+1]
+                                if not stop_with_interrupt and "--container-name" in self.command else None)
         self._ioc_ready = False
         self._readiness_tail = ""
         layout = QtWidgets.QVBoxLayout(self)
@@ -328,7 +339,13 @@ class SimulationConsole(QtWidgets.QWidget):
         self.command_display.setCursorPosition(0)
         header_layout.addWidget(self.command_display)
         self.status = QtWidgets.QLabel("Ready")
-        header_layout.addWidget(self.status)
+        status_row = QtWidgets.QHBoxLayout()
+        status_row.addWidget(self.status,1)
+        self.force_button = QtWidgets.QPushButton("Force Stop")
+        self.force_button.setEnabled(False)
+        self.force_button.clicked.connect(self._force_stop)
+        status_row.addWidget(self.force_button)
+        header_layout.addLayout(status_row)
         self.plant_status = QtWidgets.QLabel("Mechanical plant: waiting for IOC initialization")
         self.plant_status.setVisible(bool(mechanical))
         header_layout.addWidget(self.plant_status)
@@ -421,6 +438,7 @@ class SimulationConsole(QtWidgets.QWidget):
         self.input.setEnabled(running and not self.stop_requested)
         self.send_button.setEnabled(running and not self.stop_requested)
         self.stop_button.setEnabled(running and not self.stop_requested)
+        self.force_button.setEnabled(self.stop_requested and self.is_running())
         # Diagnostics must remain accessible even if the simulated plant fails.
         self.online_button.setEnabled(running and not self.stop_requested)
         if self.acceptance is not None:
@@ -451,6 +469,9 @@ class SimulationConsole(QtWidgets.QWidget):
         if self.is_running():
             return
         self.stop_requested = False
+        self._shutdown_stage = 0
+        self._shutdown_forced = False
+        self._shutdown_timer.stop()
         self.decoder.reset()
         self.pending_escape = ""
         self._ioc_ready = False
@@ -507,6 +528,8 @@ class SimulationConsole(QtWidgets.QWidget):
         if not self.is_running() or self.stop_requested:
             return
         self.stop_requested = True
+        self._shutdown_stage = 0
+        self._shutdown_timer.start(5000)
         if self.mechanical is not None and self.mechanical.running():
             self._ioc_stop_pending = True
             self.set_controls(False)
@@ -535,8 +558,60 @@ class SimulationConsole(QtWidgets.QWidget):
             self.process.closeWriteChannel()
         self.set_controls(False)
         self.status.setText("Stopping simulation — waiting for the IOC and hardware models to exit…")
+        self._shutdown_timer.start(5000)
+
+    def _cleanup_output(self):
+        self.append_output(bytes(self._cleanup.readAllStandardOutput()).decode("utf-8","replace"))
+
+    def _container_action(self, args):
+        if self._container_name is None:
+            return
+        if self._cleanup.state() != QtCore.QProcess.NotRunning:
+            self._cleanup.kill()
+            return # Never block the GUI waiting for a stuck Podman client.
+        self._cleanup.start("podman", args+[self._container_name])
+
+    def _force_stop(self):
+        if not self.stop_requested or not self.is_running():
+            return
+        self._shutdown_timer.stop()
+        self._shutdown_stage=max(1,self._shutdown_stage)
+        self._escalate_shutdown()
+
+    def _escalate_shutdown(self):
+        if not self.stop_requested or not self.is_running():
+            return
+        self._shutdown_forced=True
+        if self.mechanical is not None and self.mechanical.running():
+            self.status.setText("Mechanical plant did not exit — terminating plant process…")
+            self.mechanical.process.kill()
+            self._shutdown_timer.start(5000)
+            return
+        self._ioc_stop_pending=False
+        stage=self._shutdown_stage
+        self._shutdown_stage+=1
+        if stage==0:
+            self.status.setText("IOC shutdown timed out — requesting container stop…")
+            self._container_action(["stop","--time","3"])
+            if not self._container_name: self.process.terminate()
+        elif stage==1:
+            self.status.setText("Container stop timed out — forcing termination…")
+            self._container_action(["kill"])
+            if not self._container_name: self.process.kill()
+        elif stage==2:
+            self.status.setText("Launcher still running — terminating local launcher…")
+            self.process.kill()
+        else:
+            if self._cleanup.state()!=QtCore.QProcess.NotRunning: self._cleanup.kill()
+            self.status.setText("Shutdown incomplete — inspect Podman; Force Stop to retry")
+            self._shutdown_stage=1
+            self.force_button.setEnabled(True)
+            return
+        self._shutdown_timer.start(5000)
 
     def finished(self, code, exit_status):
+        self._shutdown_timer.stop()
+        if self._cleanup.state()!=QtCore.QProcess.NotRunning: self._cleanup.kill()
         self.read_output()
         self._ioc_ready = False
         if self.mechanical is not None:
@@ -549,7 +624,9 @@ class SimulationConsole(QtWidgets.QWidget):
         self.set_controls(False)
         if self.terminal is not None:
             self.terminal.disconnect_terminal()
-        if exit_status == QtCore.QProcess.NormalExit and code == 0:
+        if self._shutdown_forced:
+            self.status.setText("Launcher stopped after escalation — verify container status in Podman")
+        elif exit_status == QtCore.QProcess.NormalExit and code == 0:
             self.status.setText("Simulation stopped")
         else:
             self.status.setText("Simulation exited with error {} — see output".format(code))
