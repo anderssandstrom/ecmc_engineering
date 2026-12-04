@@ -1,6 +1,6 @@
 # MY_TEST_PROJECT mechanical commissioning example
 
-The original IOC files are unchanged. Use a dedicated simulated IOC, never
+Use a dedicated simulated IOC, never
 the physical host in the project parameters.
 
 - Startup: ../MY_TEST_PROJECT_startup.cmd
@@ -22,8 +22,8 @@ In Studio, select Simulate and Mechanical plant. The two JSON files are
 prefilled when present. Choose a compatible prebuilt image, or explicitly
 select local sources to build/reuse the local module image. The native record check and mechanical plant startup run automatically after IOC initialization. The Mechanical plant tab shows diagnostics and manual restart controls. Do not start the generic plant as well.
 Enable M1 via online tools and initially request a small move (0.05 mm,
-0.1 mm/s). The mechanical travel bounds are +/-1 mm. The original axis
-soft limits are disabled; the plant bounds are simulation-only fault bounds,
+0.1 mm/s). The mechanical travel bounds are +/-100 mm (0.1 m). The axis YAML also
+specifies +/-100 mm, with soft limits still disabled; the plant bounds are simulation-only fault bounds,
 not physical safety protection. Restart the IOC to restore the initial zero
 counter before a fresh run.
 

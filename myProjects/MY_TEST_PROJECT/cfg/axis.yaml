@@ -71,8 +71,8 @@ softlimits:
   enable: false                       # Configure travel range and enable when appropriate
   forwardEnable: false
   backwardEnable: false
-  forward: 1.0
-  backward: -1.0
+  forward: 100.0
+  backward: -100.0
 
 monitoring:
   lag:
