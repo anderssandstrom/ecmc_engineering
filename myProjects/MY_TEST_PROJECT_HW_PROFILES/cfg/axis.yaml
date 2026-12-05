@@ -22,7 +22,6 @@ epics:
 drive:
   slave: $(DRV_SID)
   numerator: 8000                      # TODO: engineering velocity per raw range (CSV)
-  reset: 7                            # DS402 fault-reset bit; adapt for other drive types
 
 encoder:
   slave: $(ENC_SID)
