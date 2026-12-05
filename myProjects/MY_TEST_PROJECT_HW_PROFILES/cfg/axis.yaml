@@ -1,0 +1,81 @@
+# Hardware-profile version of MY_TEST_PROJECT. Requires ECMCCFG profile support.
+# Scaling, tuning and physical input assignments remain application-specific.
+
+axis:
+  id: ${AXIS_ID=1}
+  type: 1                             # Physical axis
+  mode: CSV                           # CSV: velocity setpoint; CSP: position setpoint
+  tweakDist: 0.1
+  autoEnable:
+    enableTimeout: 2.0
+    disableTimeout: 2.0
+
+epics:
+  name: ${AX_NAME=M1}
+  precision: 3
+  unit: mm                            # Set the engineering unit
+  motorRecord:
+    description: "Configure axis description"
+    enable: true
+    fieldInit: "RTRY=0,FOFF=Frozen"
+
+drive:
+  slave: $(DRV_SID)
+  master: 0
+  channel: 1
+  numerator: 8000                      # TODO: engineering velocity per raw range (CSV)
+  denominator: 2147483648                      # TODO: raw drive range; position counts for CSP
+  reset: 7                            # DS402 fault-reset bit; adapt for other drive types
+
+encoder:
+  slave: $(ENC_SID)
+  master: 0
+  channel: 1
+  desc: "Primary encoder"
+  type: 0                             # 0: incremental, 1: absolute
+  numerator: 1                      # TODO: engineering units per revolution/distance
+  denominator: 1048576                      # TODO: counts for that revolution/distance
+  bits: 32                            # TODO: raw position bit count
+  absBits: 32                          # Set absolute bit count when type is 1
+  absOffset: 0.0
+  # status: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.encoderStatus${ENC_CH=01}
+
+controller:
+  Kp: 1.0                             # TODO: tune for the configured axis
+  Ki: 0.0
+  Kd: 0.0
+
+trajectory:
+  type: 1
+  axis:
+    velocity: 1.0                     # Engineering units / second
+    acceleration: 1.0
+    deceleration: 1.0
+    emergencyDeceleration: 2.0
+    jerk: 10.0
+  jog:
+    velocity: 0.1
+
+input:
+  limit:
+    forward: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.ONE.0             # Full EtherCAT entry including bit, if applicable
+    backward: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.ONE.0 
+  # home: <EtherCAT home-switch entry>
+  # interlock: <EtherCAT interlock entry>
+
+softlimits:
+  enable: false                       # Configure travel range and enable when appropriate
+  forwardEnable: false
+  backwardEnable: false
+  forward: 100.0
+  backward: -100.0
+
+monitoring:
+  lag:
+    enable: true
+    tolerance: 0.1                    # TODO: following-error tolerance in engineering units
+    time: 100
+  target:
+    enable: true                      # Required for motor-record completion detection
+    tolerance: 0.01
+    time: 100

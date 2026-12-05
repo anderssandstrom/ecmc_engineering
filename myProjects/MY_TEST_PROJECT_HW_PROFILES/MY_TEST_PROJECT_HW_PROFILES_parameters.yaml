@@ -1,0 +1,7 @@
+ioc_name: "MY_TEST_PROJECT_HW_PROFILES"
+ioc_host: "c6025a-08"
+ioc_port: 50002
+ioc_user: root
+epics_version: 7.0.10
+os: deb12
+cpu_architecture: x86_64

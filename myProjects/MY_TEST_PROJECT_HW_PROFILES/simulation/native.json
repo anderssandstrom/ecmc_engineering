@@ -1,0 +1,8 @@
+{
+  "ec0.s0.ch01": {
+    "mode": "csv",
+    "encoder_counts_per_rev": 1048576,
+    "velocity_units_per_rev_per_second": 268435.456,
+    "enable_delay": 0.01
+  }
+}
