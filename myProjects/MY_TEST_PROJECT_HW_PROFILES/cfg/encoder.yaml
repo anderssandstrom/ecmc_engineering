@@ -3,15 +3,12 @@
 
 encoder:
   slave: $(ENC_SID)
-  master: 0
-  channel: 1
   desc: "Additional encoder"
   unit: mm                            # Match the axis engineering unit
-  type: 0                             # 0: incremental, 1: absolute
+  type: 0                             # Intentional incremental override of absolute OCT profile
   numerator: 1.0                      # TODO: engineering units per revolution/distance
   denominator: 1                      # TODO: counts for that revolution/distance
-  bits: 32                            # TODO: raw position bit count
-  absBits: 0                          # Set absolute bit count when type is 1
+  absBits: 0                          # Intentional override for incremental encoder
   absOffset: 0.0
   # status: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.encoderStatus${ENC_CH=01}
   # Add ready/warning/error bit indices only with a matching status entry.

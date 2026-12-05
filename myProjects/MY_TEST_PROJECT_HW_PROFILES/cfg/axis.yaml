@@ -21,22 +21,13 @@ epics:
 
 drive:
   slave: $(DRV_SID)
-  master: 0
-  channel: 1
   numerator: 8000                      # TODO: engineering velocity per raw range (CSV)
-  denominator: 2147483648                      # TODO: raw drive range; position counts for CSP
   reset: 7                            # DS402 fault-reset bit; adapt for other drive types
 
 encoder:
   slave: $(ENC_SID)
-  master: 0
-  channel: 1
   desc: "Primary encoder"
-  type: 0                             # 0: incremental, 1: absolute
   numerator: 1                      # TODO: engineering units per revolution/distance
-  denominator: 1048576                      # TODO: counts for that revolution/distance
-  bits: 32                            # TODO: raw position bit count
-  absBits: 32                          # Set absolute bit count when type is 1
   absOffset: 0.0
   # status: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.encoderStatus${ENC_CH=01}
 
