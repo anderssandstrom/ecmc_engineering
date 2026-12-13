@@ -5,7 +5,7 @@ axis:
   id: ${AXIS_ID=1}
   type: 1                             # Physical axis
   mode: CSV                           # CSV: velocity setpoint; CSP: position setpoint
-  tweakDist: 0.1
+  tweakDist: 1.0                      # +/-1 mm initial commissioning window
   autoEnable:
     enableTimeout: 2.0
     disableTimeout: 2.0
@@ -38,8 +38,8 @@ controller:
 trajectory:
   type: 1
   axis:
-    velocity: 1.0                     # Engineering units / second
-    acceleration: 1.0
+    velocity: 0.2                     # Conservative commissioning velocity, mm/s
+    acceleration: 0.5
     deceleration: 1.0
     emergencyDeceleration: 2.0
     jerk: 10.0
@@ -63,7 +63,7 @@ softlimits:
 monitoring:
   lag:
     enable: true
-    tolerance: 0.1                    # TODO: following-error tolerance in engineering units
+    tolerance: 0.1                    # Following-error tolerance in mm
     time: 100
   target:
     enable: true                      # Required for motor-record completion detection
