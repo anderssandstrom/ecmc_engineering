@@ -23,9 +23,15 @@ prefilled when present. Choose a compatible prebuilt image, or explicitly
 select local sources to build/reuse the local module image. The native record check and mechanical plant startup run automatically after IOC initialization. The Mechanical plant tab shows diagnostics and manual restart controls. Do not start the generic plant as well.
 Enable M1 via online tools and initially request a small move (0.05 mm,
 0.1 mm/s). The mechanical travel bounds are +/-100 mm (0.1 m). The axis YAML also
-specifies +/-100 mm, with soft limits still disabled; the plant bounds are simulation-only fault bounds,
+specifies +/-100 mm, with both soft limits enabled; the plant bounds are simulation-only fault bounds,
 not physical safety protection. Restart the IOC to restore the initial zero
 counter before a fresh run.
+
+## Excitation commissioning
+
+Use locally built ECMC and ECMCCFG from their `autotune` branches and the matching `ecmc_cfg_tool/autotune`. The startup file enables `ECMC_AX_EXCITE_ENABLE=1`; auto-enable and auto-disable remain configured at 2 seconds. Use simulation only for initial testing.
+
+After starting the mechanical plant, open M1 Motion Analysis > Excitation. Select Single sine, amplitude 0.05 mm, frequency 0.5 Hz, duration 10 s, ramp 0 (automatic), position bounds -1/+1 mm when starting at zero, maximum velocity 0.2 mm/s, maximum acceleration 0.5 mm/s² and maximum following error 0.1 mm. Review actual position and limits before Start. If the GUI still requires manual enable, use its Enable drive button. The controller must be homed and idle. These are initial test settings, not verified tuning results.
 
 For diagnostics, from the engineering checkout, after starting the IOC
 without any plant:
