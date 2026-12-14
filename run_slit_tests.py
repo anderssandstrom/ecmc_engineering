@@ -58,6 +58,9 @@ def run_ioc(args, test_command, environment):
     launch = [str(ROOT / 'ecmc_podman/run-sim.sh'), '--image', args.image,
               '--container-name', name, '--ioc-name', 'SIMSLIT',
               str(ROOT / 'ecmccfg/tests/integration/slit/ioc/startup.cmd')]
+    for flag, macro in (('safety', 'ENABLE_SAFETY_PLUGIN'), ('daq', 'ENABLE_DAQ_PLUGIN')):
+        if getattr(args, flag, False):
+            launch[1:1] = ['--env', f'{macro}=1']
     trace_axis = getattr(args, 'motor_status_trace_axis', None)
     if trace_axis is not None:
         launch[1:1] = ['--env', f'ECMC_MOTOR_STATUS_TRACE_AXIS={trace_axis}']
@@ -136,6 +139,8 @@ def main(argv=None):
     parser.add_argument('--ioc-log', help='IOC log file (appends; default: timestamped file in test-results/slit/)')
     parser.add_argument('--show-ioc-log', action='store_true', help='also print IOC output in the test terminal')
     parser.add_argument('--motor-status-trace-axis', type=int, help='buffer motor status diagnostics for this ECMC axis; dump into the IOC log')
+    parser.add_argument('--safety', action='store_true', help='load the simulated safety plugin')
+    parser.add_argument('--daq', action='store_true', help='load the simulated DAQ plugin')
     parser.add_argument('--image', default='ecmc-dev:local')
     parser.add_argument('--prebuilt', action='store_true', help='use the image as-is instead of checking/building local sources')
     parser.add_argument('--startup-timeout', type=float, default=120, help='IOC initialization timeout in seconds, excluding build time')
@@ -162,8 +167,10 @@ def main(argv=None):
                        EPICS_CA_ADDR_LIST='127.0.0.1', EPICS_CA_SERVER_PORT='5064',
                        EPICS_CA_REPEATER_PORT='5065', PYTHONUNBUFFERED='1')
     if not args.prebuilt:
-        subprocess.run([sys.executable, str(ROOT / 'ecmc_podman/build-local.py'),
-                        '--image', args.image], check=True)
+        build = [sys.executable, str(ROOT / 'ecmc_podman/build-local.py'), '--image', args.image]
+        if args.safety or args.daq:
+            build.append('--plugins')
+        subprocess.run(build, check=True)
     return run_ioc(args, selected, environment)
 
 
