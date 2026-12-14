@@ -16,3 +16,9 @@
 [submodule "ecmc_mcp_server"]
 	path = ecmc_mcp_server
 	url = https://github.com/anderssandstrom/ecmc_mcp_server.git
+[submodule "ecmc_plugin_safety"]
+	path = ecmc_plugin_safety
+	url = https://github.com/paulscherrerinstitute/ecmc_plugin_safety.git
+[submodule "ecmc_plugin_daq"]
+	path = ecmc_plugin_daq
+	url = https://github.com/paulscherrerinstitute/ecmc_plugin_daq.git
