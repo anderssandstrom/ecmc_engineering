@@ -21,4 +21,4 @@
 	url = https://github.com/anderssandstrom/ecmc_plugin_safety.git
 [submodule "ecmc_plugin_daq"]
 	path = ecmc_plugin_daq
-	url = https://github.com/paulscherrerinstitute/ecmc_plugin_daq.git
+	url = https://github.com/anderssandstrom/ecmc_plugin_daq.git
