@@ -22,3 +22,7 @@
 [submodule "ecmc_plugin_daq"]
 	path = ecmc_plugin_daq
 	url = https://github.com/anderssandstrom/ecmc_plugin_daq.git
+
+[submodule "ecmc_plugin_fft"]
+	path = ecmc_plugin_fft
+	url = https://github.com/anderssandstrom/ecmc_plugin_fft.git

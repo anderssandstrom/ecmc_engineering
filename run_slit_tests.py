@@ -25,7 +25,7 @@ def command(args):
         value = getattr(args, option)
         if value is not None:
             result += ['--' + option, str(value)]
-    for flag in ('safety', 'daq'):
+    for flag in ('safety', 'daq', 'fft'):
         if not getattr(args, flag, True):
             result.append('--no-' + flag)
     if args.keep_going:
@@ -61,7 +61,7 @@ def run_ioc(args, test_command, environment):
     launch = [str(ROOT / 'ecmc_podman/run-sim.sh'), '--image', args.image,
               '--container-name', name, '--ioc-name', 'SIMSLIT',
               str(ROOT / 'ecmccfg/tests/integration/slit/ioc/startup.cmd')]
-    for flag, macro in (('safety', 'ENABLE_SAFETY_PLUGIN'), ('daq', 'ENABLE_DAQ_PLUGIN')):
+    for flag, macro in (('safety', 'ENABLE_SAFETY_PLUGIN'), ('daq', 'ENABLE_DAQ_PLUGIN'), ('fft', 'ENABLE_FFT_PLUGIN')):
         launch[1:1] = ['--env', f'{macro}={int(getattr(args, flag, True))}']
     trace_axis = getattr(args, 'motor_status_trace_axis', None)
     if trace_axis is not None:
@@ -143,6 +143,7 @@ def main(argv=None):
     parser.add_argument('--motor-status-trace-axis', type=int, help='buffer motor status diagnostics for this ECMC axis; dump into the IOC log')
     parser.add_argument('--safety', action=argparse.BooleanOptionalAction, default=True, help='load the simulated safety plugin (default: enabled)')
     parser.add_argument('--daq', action=argparse.BooleanOptionalAction, default=True, help='load the simulated DAQ plugin (default: enabled)')
+    parser.add_argument('--fft', action=argparse.BooleanOptionalAction, default=True, help='load the simulated FFT plugin (default: enabled)')
     parser.add_argument('--image', default='ecmc-dev:local')
     parser.add_argument('--prebuilt', action='store_true', help='use the image as-is instead of checking/building local sources')
     parser.add_argument('--startup-timeout', type=float, default=120, help='IOC initialization timeout in seconds, excluding build time')
@@ -170,7 +171,7 @@ def main(argv=None):
                        EPICS_CA_REPEATER_PORT='5065', PYTHONUNBUFFERED='1')
     if not args.prebuilt:
         build = [sys.executable, str(ROOT / 'ecmc_podman/build-local.py'), '--image', args.image]
-        if args.safety or args.daq:
+        if args.safety or args.daq or args.fft:
             build.append('--plugins')
         subprocess.run(build, check=True)
     return run_ioc(args, selected, environment)
