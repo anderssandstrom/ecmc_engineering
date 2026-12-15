@@ -64,6 +64,24 @@ class SlitWrapperTests(unittest.TestCase):
             run.assert_not_called()
             ioc.assert_not_called()
 
+    def test_plugins_enabled_by_default(self):
+        with patch.object(wrapper.subprocess, 'run') as run, patch.object(wrapper, 'run_ioc', return_value=0) as ioc:
+            self.assertEqual(wrapper.main([]), 0)
+            self.assertIn('--plugins', run.call_args.args[0])
+            args, selected, _ = ioc.call_args.args
+            self.assertTrue(args.safety and args.daq)
+            self.assertNotIn('--no-safety', selected)
+            self.assertNotIn('--no-daq', selected)
+
+    def test_plugins_disabled_explicitly(self):
+        with patch.object(wrapper.subprocess, 'run') as run, patch.object(wrapper, 'run_ioc', return_value=0) as ioc:
+            self.assertEqual(wrapper.main(['--no-safety', '--no-daq']), 0)
+            self.assertNotIn('--plugins', run.call_args.args[0])
+            args, selected, _ = ioc.call_args.args
+            self.assertFalse(args.safety or args.daq)
+            self.assertIn('--no-safety', selected)
+            self.assertIn('--no-daq', selected)
+
     def test_build_failure_prevents_ioc_start(self):
         with patch.object(wrapper.subprocess, 'run', side_effect=[None, None, subprocess.CalledProcessError(1, 'build')]), patch.object(wrapper, 'run_ioc') as ioc:
             with self.assertRaises(subprocess.CalledProcessError):
