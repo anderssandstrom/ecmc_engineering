@@ -69,16 +69,16 @@ class SlitWrapperTests(unittest.TestCase):
             self.assertEqual(wrapper.main([]), 0)
             self.assertIn('--plugins', run.call_args.args[0])
             args, selected, _ = ioc.call_args.args
-            self.assertTrue(args.safety and args.daq)
+            self.assertTrue(args.safety and args.daq and args.fft)
             self.assertNotIn('--no-safety', selected)
             self.assertNotIn('--no-daq', selected)
 
     def test_plugins_disabled_explicitly(self):
         with patch.object(wrapper.subprocess, 'run') as run, patch.object(wrapper, 'run_ioc', return_value=0) as ioc:
-            self.assertEqual(wrapper.main(['--no-safety', '--no-daq']), 0)
+            self.assertEqual(wrapper.main(['--no-safety', '--no-daq', '--no-fft']), 0)
             self.assertNotIn('--plugins', run.call_args.args[0])
             args, selected, _ = ioc.call_args.args
-            self.assertFalse(args.safety or args.daq)
+            self.assertFalse(args.safety or args.daq or args.fft)
             self.assertIn('--no-safety', selected)
             self.assertIn('--no-daq', selected)
 
