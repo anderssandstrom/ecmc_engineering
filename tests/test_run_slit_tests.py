@@ -82,6 +82,12 @@ class SlitWrapperTests(unittest.TestCase):
             self.assertIn('--no-safety', selected)
             self.assertIn('--no-daq', selected)
 
+    def test_grbl_opt_in_builds_plugins(self):
+        with patch.object(wrapper.subprocess, 'run') as run, patch.object(wrapper, 'run_ioc', return_value=0) as ioc:
+            self.assertEqual(wrapper.main(['--no-safety', '--no-daq', '--no-fft', '--case', 'grbl']), 0)
+            self.assertIn('--plugins', run.call_args.args[0])
+            self.assertIn('--grbl', ioc.call_args.args[1])
+
     def test_build_failure_prevents_ioc_start(self):
         with patch.object(wrapper.subprocess, 'run', side_effect=[None, None, subprocess.CalledProcessError(1, 'build')]), patch.object(wrapper, 'run_ioc') as ioc:
             with self.assertRaises(subprocess.CalledProcessError):

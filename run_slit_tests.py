@@ -28,6 +28,8 @@ def command(args):
     for flag in ('safety', 'daq', 'fft'):
         if not getattr(args, flag, True):
             result.append('--no-' + flag)
+    if getattr(args, 'grbl', False) or 'grbl' in args.case:
+        result.append('--grbl')
     if args.keep_going:
         result += ['--keep-going']
     if not args.list:
@@ -63,6 +65,7 @@ def run_ioc(args, test_command, environment):
               str(ROOT / 'ecmccfg/tests/integration/slit/ioc/startup.cmd')]
     for flag, macro in (('safety', 'ENABLE_SAFETY_PLUGIN'), ('daq', 'ENABLE_DAQ_PLUGIN'), ('fft', 'ENABLE_FFT_PLUGIN')):
         launch[1:1] = ['--env', f'{macro}={int(getattr(args, flag, True))}']
+    launch[1:1] = ['--env', f'ENABLE_GRBL_PLUGIN={int(getattr(args, "grbl", False) or "grbl" in getattr(args, "case", []))}']
     trace_axis = getattr(args, 'motor_status_trace_axis', None)
     if trace_axis is not None:
         launch[1:1] = ['--env', f'ECMC_MOTOR_STATUS_TRACE_AXIS={trace_axis}']
@@ -144,6 +147,7 @@ def main(argv=None):
     parser.add_argument('--safety', action=argparse.BooleanOptionalAction, default=True, help='load the simulated safety plugin (default: enabled)')
     parser.add_argument('--daq', action=argparse.BooleanOptionalAction, default=True, help='load the simulated DAQ plugin (default: enabled)')
     parser.add_argument('--fft', action=argparse.BooleanOptionalAction, default=True, help='load the simulated FFT plugin (default: enabled)')
+    parser.add_argument('--grbl', action='store_true', help='opt in to experimental GRBL tests and IOC plugin')
     parser.add_argument('--image', default='ecmc-dev:local')
     parser.add_argument('--prebuilt', action='store_true', help='use the image as-is instead of checking/building local sources')
     parser.add_argument('--startup-timeout', type=float, default=120, help='IOC initialization timeout in seconds, excluding build time')
@@ -171,7 +175,7 @@ def main(argv=None):
                        EPICS_CA_REPEATER_PORT='5065', PYTHONUNBUFFERED='1')
     if not args.prebuilt:
         build = [sys.executable, str(ROOT / 'ecmc_podman/build-local.py'), '--image', args.image]
-        if args.safety or args.daq or args.fft:
+        if args.safety or args.daq or args.fft or args.grbl or 'grbl' in args.case:
             build.append('--plugins')
         subprocess.run(build, check=True)
     return run_ioc(args, selected, environment)

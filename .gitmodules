@@ -9,10 +9,10 @@
 	url = https://github.com/anderssandstrom/ecmc.git
 [submodule "ecmc_cfg_tool"]
 	path = ecmc_cfg_tool
-	url = git@github.com:anderssandstrom/ecmc_cfg_tool.git
+	url = https://github.com/anderssandstrom/ecmc_cfg_tool.git
 [submodule "ecmc_podman"]
 	path = ecmc_podman
-	url = git@github.com:anderssandstrom/ecmc_podman.git
+	url = https://github.com/anderssandstrom/ecmc_podman.git
 [submodule "ecmc_mcp_server"]
 	path = ecmc_mcp_server
 	url = https://github.com/anderssandstrom/ecmc_mcp_server.git
