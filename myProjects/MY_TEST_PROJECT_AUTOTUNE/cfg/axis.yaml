@@ -31,7 +31,7 @@ encoder:
   # status: ec${ECMC_EC_MASTER_ID=0}.s${ENC_SID}.encoderStatus${ENC_CH=01}
 
 controller:
-  Kp: 1.0                             # TODO: tune for the configured axis
+  Kp: 2.0                             # Initial simulation tuning; verify stability
   Ki: 0.0
   Kd: 0.0
   notch:

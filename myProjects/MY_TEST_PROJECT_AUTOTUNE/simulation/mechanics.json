@@ -21,8 +21,8 @@
       },
       "drive": {
         "mode": "csv",
-        "kv": 15,
-        "effort_max": 0.5,
+        "kv": 60,
+        "effort_max": 2,
         "velocity_max": 0.03
       },
       "mechanics": {
