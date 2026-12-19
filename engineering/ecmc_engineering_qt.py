@@ -1436,6 +1436,9 @@ class EngineeringWindow(ObjectEditingMixin, QtWidgets.QMainWindow):
                 self.tabs.setCurrentIndex(index)
                 return widget
         navigator = IocNavigator(prefix=prefix, ssh_host=host, demo=bool(demo))
+        # Bind the preset directory to this workspace, never to a global cwd.
+        if self.startup is not None and (prefix == self.project_online_prefix().strip().rstrip(":") or mode == "SIMULATION") and not demo:
+            navigator._excitation_cfg_dir = str(Path(self.startup).resolve().parent / "cfg")
         navigator._engineering_connection_key = key
         title = "Demo IOC" if demo else ("Simulation: " + prefix if mode == "SIMULATION" else prefix)
         self.tabs.setCurrentIndex(self.tabs.addTab(navigator, title))
