@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "clock": {
-    "step_s": 0.001,
+    "step_s": 0.0005,
     "publish_s": 0.002,
     "max_catch_up_steps": 100,
     "max_input_age_s": 0.5
@@ -32,6 +32,11 @@
           "viscous": 0.1,
           "coulomb_effort": 0,
           "static_effort": 0
+        },
+        "flexible": {
+          "load_inertia": 1,
+          "stiffness": 49348.02200544679,
+          "damping": 31.41592653589793
         }
       },
       "encoder": {
@@ -53,7 +58,7 @@
         "position_min": -0.1,
         "position_max": 0.1,
         "velocity_abs": 0.04,
-        "acceleration_abs": 0.5
+        "acceleration_abs": 2
       },
       "stop": {
         "quick_stop_effort": 0.5,
