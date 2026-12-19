@@ -29,7 +29,7 @@ counter before a fresh run.
 
 ## Excitation commissioning
 
-Use locally built ECMC and ECMCCFG from their `autotune` branches and the matching `ecmc_cfg_tool/autotune`. The startup file enables `ECMC_AX_EXCITE_ENABLE=1`; auto-enable and auto-disable remain configured at 2 seconds. Use simulation only for initial testing.
+Use locally built ECMC and ECMCCFG from their `autotune` branches and the matching `ecmc_cfg_tool/autotune`. The startup file enables `ECMC_EXCITE_ENABLE=1`; auto-enable and auto-disable remain configured at 2 seconds. Use simulation only for initial testing.
 
 After starting the mechanical plant, open M1 Motion Analysis > Excitation. Select Single sine, amplitude 0.05 mm, frequency 0.5 Hz, duration 10 s, ramp 0 (automatic), position bounds -1/+1 mm when starting at zero, maximum velocity 20 mm/s, maximum acceleration 200 mm/s² and maximum following error 0.1 mm. Review actual position and limits before Start. If the GUI still requires manual enable, use its Enable drive button. The controller must be homed and idle. These are initial test settings, not verified tuning results.
 
@@ -52,3 +52,14 @@ Only after a successful check, run the same command without
 ## Faster simulation-only tests
 
 After the initial low-frequency check, try 0.005 mm at 10 Hz (peak velocity 0.314 mm/s, acceleration 19.7 mm/s²). Increase frequency or amplitude individually while checking tracking, plant timing and limits. The external plant timing may limit useful bandwidth; this model does not establish hardware stability or notch effectiveness. Never deploy to hardware.
+
+## Central excitation integration
+
+The opt-in now precedes `require ecmccfg`; it creates one IOC-wide manager and
+`<IOC>:MCU-Excite-*` interface. The three module submodules are pinned together.
+In Motion Analysis select axis 1, enter a complete motion envelope, then
+validate before executing. Smooth step and chirp require a positive ramp time.
+Sine/sweep always reset sine mode. No controller gains or notch values are
+applied automatically. The nominal mechanical model and controller settings
+above remain unchanged. Hardware and full IOC runtime verification are still
+required before using this experimental branch outside simulation.
