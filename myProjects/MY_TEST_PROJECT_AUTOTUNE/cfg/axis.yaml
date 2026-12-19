@@ -35,7 +35,7 @@ controller:
   Ki: 0.0
   Kd: 0.0
   notch:
-    frequency: 50.0
+    frequency: 10.0
     Q: 5.0
     enabled: false
 

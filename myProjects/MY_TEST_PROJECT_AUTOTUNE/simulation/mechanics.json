@@ -35,8 +35,8 @@
         },
         "flexible": {
           "load_inertia": 1,
-          "stiffness": 49348.02200544679,
-          "damping": 31.41592653589793
+          "stiffness": 1973.9208802178716,
+          "damping": 6.283185307179586
         }
       },
       "encoder": {
