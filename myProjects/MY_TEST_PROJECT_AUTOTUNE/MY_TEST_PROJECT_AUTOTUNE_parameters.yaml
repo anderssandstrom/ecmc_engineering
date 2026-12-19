@@ -1,0 +1,7 @@
+ioc_name: "MY_TEST_PROJECT_AUTOTUNE"
+ioc_host: "localhost"
+ioc_port: 50003
+ioc_user: root
+epics_version: 7.0.10
+os: deb12
+cpu_architecture: x86_64
