@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "mode": "stepped",
+  "fields": {
+    "fs": 1000,
+    "amplitude": 0.05,
+    "duration": 10,
+    "frequency": 5,
+    "end": 20,
+    "count": 30,
+    "settle": 5,
+    "measure": 20,
+    "gap": 1
+  },
+  "limits": {
+    "MinPos": -1,
+    "MaxPos": 1,
+    "MaxVel": 20,
+    "MaxAcc": 200,
+    "MaxLag": 0.1,
+    "RampTime": 0
+  }
+}
