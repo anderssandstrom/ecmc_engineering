@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "clock": {
-    "step_s": 0.005,
+    "step_s": 0.002,
     "publish_s": 0.01,
     "max_catch_up_steps": 100,
     "max_input_age_s": 0.5
