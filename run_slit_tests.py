@@ -84,6 +84,7 @@ def run_ioc(args, test_command, environment):
                                stderr=subprocess.STDOUT, text=True, bufsize=1,
                                env=environment, start_new_session=True)
     ready = threading.Event()
+    test_status = None
 
     def output():
         with log_path.open('a', encoding='utf-8', buffering=1) as log:
@@ -115,7 +116,8 @@ def run_ioc(args, test_command, environment):
                 if process.poll() is not None:
                     raise RuntimeError('IOC exited while slit tests were running')
                 time.sleep(.1)
-            return tests.returncode
+            test_status = tests.returncode
+            return test_status
         finally:
             if tests.poll() is None:
                 tests.send_signal(signal.SIGINT)
@@ -137,6 +139,11 @@ def run_ioc(args, test_command, environment):
             process.stdin.close()
         reader.join(timeout=2)
         process.stdout.close()
+        if process.returncode != 0:
+            message = f'IOC shutdown returned {process.returncode}; see {log_path}'
+            if test_status == 0:
+                raise RuntimeError(message)
+            print(message, file=sys.stderr)
 
 
 def main(argv=None):
