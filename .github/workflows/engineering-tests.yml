@@ -23,7 +23,7 @@ jobs:
       - name: Install Qt and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 xvfb xauth xfonts-base
           python -m pip install -r requirements.txt
           python -m pip check
       - name: Compile Python sources
@@ -31,7 +31,9 @@ jobs:
       - name: Run offline regression tests
         run: python -m unittest discover -s tests -v
       - name: Run pinned simulation model regressions (no IOC or build)
-        run: python run_simulation_tests.py --suite offline
+        run: |
+          # Avoid stale display sockets on the runner; Xvfb selects a free display.
+          xvfb-run -a --server-args='-screen 0 1024x768x24 -nolisten tcp' python run_simulation_tests.py --suite offline
       - name: Capture tested release environment
         run: python release_manifest.py --output "${{ runner.temp }}/ecmc-release-manifest.json"
       - uses: actions/upload-artifact@v4
