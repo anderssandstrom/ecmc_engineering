@@ -107,6 +107,9 @@ def run_ioc(args, test_command, environment):
                 raise RuntimeError('Timed out waiting for IOC initialization; see IOC log')
         if process.poll() is not None:
             raise RuntimeError('IOC exited after initialization')
+        if getattr(args, 'shutdown_only', False):
+            test_status = 0
+            return test_status
         print('Running slit tests: ' + shlex.join(test_command), flush=True)
         # The runner independently validates the SIM mode and fixture schema
         # through Channel Access before starting its coupled plant or writing PVs.
@@ -159,6 +162,8 @@ def main(argv=None):
     parser.add_argument('--prebuilt', action='store_true', help='use the image as-is instead of checking/building local sources')
     parser.add_argument('--startup-timeout', type=float, default=120, help='IOC initialization timeout in seconds, excluding build time')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--shutdown-only', action='store_true', help='initialize and cleanly exit IOC without motion tests')
+    parser.add_argument('--repeat', type=int, default=1, help='repeat IOC startup and shutdown (shutdown-only mode)')
     mode.add_argument('--list', action='store_true', help='list tests without building, starting an IOC or requiring PyEpics')
     mode.add_argument('--plant-only', action='store_true', help='start the IOC and coupled plant for manual testing; Ctrl+C stops both')
     parser.add_argument('--case', action='append', default=[], help='test group (repeatable; see --list)')
@@ -170,6 +175,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.startup_timeout <= 0:
         parser.error('--startup-timeout must be positive')
+    if args.repeat < 1 or (args.repeat != 1 and not args.shutdown_only):
+        parser.error('--repeat must be positive and requires --shutdown-only for multiple runs')
     selected = command(args)
     if args.list:
         return subprocess.call(selected)
@@ -185,7 +192,13 @@ def main(argv=None):
         if args.safety or args.daq or args.fft or args.grbl or 'grbl' in args.case:
             build.append('--plugins')
         subprocess.run(build, check=True)
-    return run_ioc(args, selected, environment)
+    for iteration in range(args.repeat):
+        if args.shutdown_only:
+            print(f'IOC lifecycle iteration {iteration+1}/{args.repeat}', flush=True)
+        status = run_ioc(args, selected, environment)
+        if status:
+            return status
+    return 0
 
 
 if __name__ == '__main__':
