@@ -53,6 +53,17 @@ class SlitWrapperTests(unittest.TestCase):
         self.assertEqual(result, 7)
         self.assertIn('IOC shutdown returned 134', terminal.getvalue())
 
+    def test_shutdown_only_does_not_launch_motion_tests(self):
+        root = self.fixture('import sys\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\n')
+        args = argparse.Namespace(image='test', startup_timeout=2, shutdown_only=True)
+        with patch.object(wrapper, 'ROOT', root):
+            self.assertEqual(wrapper.run_ioc(args, ['must-not-execute'], os.environ.copy()), 0)
+
+    def test_repeat_stops_at_first_failure(self):
+        with patch.object(wrapper.subprocess, 'run'), patch.object(wrapper, 'run_ioc', side_effect=[0,7,0]) as ioc:
+            self.assertEqual(wrapper.main(['--prebuilt','--shutdown-only','--repeat','3']), 7)
+            self.assertEqual(ioc.call_count, 2)
+
     def test_trace_axis_is_forwarded_to_ioc(self):
         root = self.fixture('import sys\nassert "ECMC_MOTOR_STATUS_TRACE_AXIS=6" in sys.argv\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\n')
         args = argparse.Namespace(image='test', startup_timeout=2, motor_status_trace_axis=6)
