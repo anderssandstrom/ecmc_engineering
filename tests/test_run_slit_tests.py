@@ -37,6 +37,22 @@ class SlitWrapperTests(unittest.TestCase):
         self.assertNotIn('iocRun: All initialization complete', terminal.getvalue())
         self.assertIn(str(logs[0]), terminal.getvalue())
 
+    def test_shutdown_failure_cannot_pass_qualification(self):
+        root = self.fixture('import sys\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\nraise SystemExit(134)\n')
+        args = argparse.Namespace(image='test', startup_timeout=2)
+        with patch.object(wrapper, 'ROOT', root):
+            with self.assertRaisesRegex(RuntimeError, 'IOC shutdown returned 134'):
+                wrapper.run_ioc(args, [sys.executable, '-c', 'pass'], os.environ.copy())
+
+    def test_shutdown_failure_preserves_failed_test_status(self):
+        root = self.fixture('import sys\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\nraise SystemExit(134)\n')
+        args = argparse.Namespace(image='test', startup_timeout=2)
+        terminal = io.StringIO()
+        with patch.object(wrapper, 'ROOT', root), contextlib.redirect_stderr(terminal):
+            result = wrapper.run_ioc(args, [sys.executable, '-c', 'raise SystemExit(7)'], os.environ.copy())
+        self.assertEqual(result, 7)
+        self.assertIn('IOC shutdown returned 134', terminal.getvalue())
+
     def test_trace_axis_is_forwarded_to_ioc(self):
         root = self.fixture('import sys\nassert "ECMC_MOTOR_STATUS_TRACE_AXIS=6" in sys.argv\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\n')
         args = argparse.Namespace(image='test', startup_timeout=2, motor_status_trace_axis=6)
