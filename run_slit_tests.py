@@ -66,6 +66,30 @@ def run_ioc(args, test_command, environment):
     for flag, macro in (('safety', 'ENABLE_SAFETY_PLUGIN'), ('daq', 'ENABLE_DAQ_PLUGIN'), ('fft', 'ENABLE_FFT_PLUGIN')):
         launch[1:1] = ['--env', f'{macro}={int(getattr(args, flag, True))}']
     launch[1:1] = ['--env', f'ENABLE_GRBL_PLUGIN={int(getattr(args, "grbl", False) or "grbl" in getattr(args, "case", []))}']
+    # Resolve plugin versions from the actual image, including local Git builds.
+    plugins = [('safety', 'SAFETY_TEST_VER'), ('daq', 'DAQ_TEST_VER'),
+               ('fft', 'FFT_TEST_VER'), ('grbl', 'GRBL_TEST_VER')]
+    for plugin, macro in plugins:
+        enabled = (getattr(args, 'grbl', False) or 'grbl' in args.case
+                   if plugin == 'grbl' else getattr(args, plugin, True))
+        if not enabled:
+            continue
+        module = 'ecmc_plugin_' + plugin
+        versions = subprocess.check_output(
+            ['podman', 'run', '--rm', '--entrypoint', '/bin/sh', args.image,
+             '-c', 'for d in /ioc/modules/' + module +
+             '/*; do [ -d "$d" ] && basename "$d"; done; true'],
+            text=True).splitlines()
+        explicit = environment.get(macro)
+        if explicit:
+            if explicit not in versions:
+                raise RuntimeError(f'{module}: requested {explicit}, installed: {versions}')
+            version = explicit
+        elif len(versions) == 1:
+            version = versions[0]
+        else:
+            raise RuntimeError(f'{module}: expected one installed version, found {versions}; set {macro}')
+        launch[1:1] = ['--env', f'{macro}={version}']
     trace_axis = getattr(args, 'motor_status_trace_axis', None)
     if trace_axis is not None:
         launch[1:1] = ['--env', f'ECMC_MOTOR_STATUS_TRACE_AXIS={trace_axis}']
