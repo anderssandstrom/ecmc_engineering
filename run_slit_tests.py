@@ -28,7 +28,7 @@ def command(args):
     for flag in ('safety', 'daq', 'fft'):
         if not getattr(args, flag, True):
             result.append('--no-' + flag)
-    if getattr(args, 'grbl', False) or 'grbl' in args.case:
+    if getattr(args, 'grbl', False) or 'grbl' in getattr(args, 'case', []):
         result.append('--grbl')
     if args.keep_going:
         result += ['--keep-going']
