@@ -70,7 +70,7 @@ def run_ioc(args, test_command, environment):
     plugins = [('safety', 'SAFETY_TEST_VER'), ('daq', 'DAQ_TEST_VER'),
                ('fft', 'FFT_TEST_VER'), ('grbl', 'GRBL_TEST_VER')]
     for plugin, macro in plugins:
-        enabled = (getattr(args, 'grbl', False) or 'grbl' in args.case
+        enabled = (getattr(args, 'grbl', False) or 'grbl' in getattr(args, 'case', [])
                    if plugin == 'grbl' else getattr(args, plugin, True))
         if not enabled:
             continue
@@ -213,7 +213,7 @@ def main(argv=None):
                        EPICS_CA_REPEATER_PORT='5065', PYTHONUNBUFFERED='1')
     if not args.prebuilt:
         build = [sys.executable, str(ROOT / 'ecmc_podman/build-local.py'), '--image', args.image]
-        if args.safety or args.daq or args.fft or args.grbl or 'grbl' in args.case:
+        if args.safety or args.daq or args.fft or args.grbl or 'grbl' in getattr(args, 'case', []):
             build.append('--plugins')
         subprocess.run(build, check=True)
     for iteration in range(args.repeat):
