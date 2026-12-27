@@ -13,6 +13,12 @@ import run_slit_tests as wrapper
 
 
 class SlitWrapperTests(unittest.TestCase):
+    def setUp(self):
+        # Offline tests must never launch Podman or pull images.
+        probe = patch.object(wrapper.subprocess, 'check_output', return_value='3.2.0\n')
+        self.plugin_probe = probe.start()
+        self.addCleanup(probe.stop)
+
     def fixture(self, source):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -36,6 +42,21 @@ class SlitWrapperTests(unittest.TestCase):
         self.assertIn('iocRun: All initialization complete', logs[0].read_text())
         self.assertNotIn('iocRun: All initialization complete', terminal.getvalue())
         self.assertIn(str(logs[0]), terminal.getvalue())
+
+    def test_plugin_versions_forwarded(self):
+        root = self.fixture('import sys\nassert "SAFETY_TEST_VER=3.2.0" in sys.argv\nassert "DAQ_TEST_VER=3.2.0" in sys.argv\nassert "FFT_TEST_VER=3.2.0" in sys.argv\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\n')
+        args = argparse.Namespace(image='test', startup_timeout=2, shutdown_only=True)
+        with patch.object(wrapper, 'ROOT', root):
+            self.assertEqual(wrapper.run_ioc(args, [], {}), 0)
+        self.assertEqual(self.plugin_probe.call_count, 3)
+
+    def test_ambiguous_plugin_version_rejected(self):
+        self.plugin_probe.return_value = '3.2.0\n3.3.0\n'
+        args = argparse.Namespace(image='test', startup_timeout=2)
+        with patch.object(wrapper.subprocess, 'Popen') as launch:
+            with self.assertRaisesRegex(RuntimeError, 'expected one installed version'):
+                wrapper.run_ioc(args, [], {})
+            launch.assert_not_called()
 
     def test_shutdown_failure_cannot_pass_qualification(self):
         root = self.fixture('import sys\nprint("iocRun: All initialization complete", flush=True)\nsys.stdin.readline()\nraise SystemExit(134)\n')
